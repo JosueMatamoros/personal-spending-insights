@@ -73,11 +73,11 @@ export default function HojaCategoria({ gasto, yo, grupos = [], enGrupo, miembro
           <>
             <p className="hoja-tit">Quién pagó</p>
             <div className="pagadores">
-              {(editable ? miembros : miembros.filter((m) => m.id === pagoActual)).map((m) => (
+              {(editable ? miembros : miembros.filter((m) => m.id === gasto.usuarioId || m.id === 'caja')).map((m) => (
                 <button
                   key={m.id}
                   className={'pagador' + (m.id === pagoActual ? ' activo' : '') + (m.id === 'caja' ? ' pagador-caja' : '')}
-                  disabled={!editable || cambiando}
+                  disabled={!onEditar || cambiando}
                   onClick={() => cambiarPagador(m.id)}
                 >
                   <span className="avatar">{m.id === 'caja' ? <Landmark size={15} strokeWidth={2.2} /> : m.nombre.slice(0, 1)}</span>
@@ -85,7 +85,7 @@ export default function HojaCategoria({ gasto, yo, grupos = [], enGrupo, miembro
                 </button>
               ))}
             </div>
-            {!editable && <p className="muted pequeno nota-pagador">Viene de {mio ? 'tu' : 'su'} tarjeta, por eso no se puede cambiar.</p>}
+            {!editable && <p className="muted pequeno nota-pagador">Viene de {mio ? 'tu' : 'su'} tarjeta: lo pagó {mio ? 'tu' : 'esa'} tarjeta o, si la usó la empresa, la caja chica.</p>}
           </>
         )}
 
