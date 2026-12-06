@@ -27,7 +27,8 @@ const PERSONAL = 'personal';
 // En grupos, "quién pagó" puede ser una persona o la empresa (caja chica)
 const CAJA = 'caja';
 const pagadorDe = (g) => (g.caja ? CAJA : g.usuarioId);
-const pagadoresDe = (grupo) => [...grupo.miembros, { id: CAJA, nombre: 'Caja chica' }];
+// La caja chica es del negocio: solo en los grupos que llevan pagos de guías.
+const pagadoresDe = (grupo) => (grupo.pagosGuias ? [...grupo.miembros, { id: CAJA, nombre: 'Caja chica' }] : grupo.miembros);
 
 const VACIO = { usuario: null, usuarios: [], personal: { categorias: [], movimientos: [] }, grupos: [] };
 
