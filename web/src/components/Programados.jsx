@@ -55,6 +55,7 @@ function Programado({ p, grupo, yo, abierto, onAbrir, onDatos }) {
   const [quien, setQuien] = useState(yo);
   const [editando, setEditando] = useState(false);
   const [dia, setDia] = useState(p.dia ? String(p.dia) : '');
+  const [fecha, setFecha] = useState(p.unaVez ? p.vence : '');
   const [numero, setNumero] = useState(p.numeroServicio || '');
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState('');
@@ -69,6 +70,12 @@ function Programado({ p, grupo, yo, abierto, onAbrir, onDatos }) {
   }
 
   async function guardar() {
+    if (p.unaVez) {
+      if (!fecha) return setError('Elige la fecha');
+      setGuardando(true); setError('');
+      try { onDatos(await editarProgramado(grupo.id, p.id, { fecha })); setEditando(false); } catch (e) { setError(e.message); } finally { setGuardando(false); }
+      return;
+    }
     const d = dia ? Number(dia) : null;
     if (d !== null && !(d >= 1 && d <= 31)) return setError('El día va del 1 al 31');
     setGuardando(true); setError('');
@@ -121,17 +128,24 @@ function Programado({ p, grupo, yo, abierto, onAbrir, onDatos }) {
               </button>
             </>
           )}
-          <button className="btn-link prog-editar" onClick={() => setEditando(true)}><Pencil size={13} /> {p.dia ? 'Cambiar fecha o número' : 'Poner la fecha de pago'}</button>
+          <button className="btn-link prog-editar" onClick={() => setEditando(true)}><Pencil size={13} /> {p.unaVez ? 'Cambiar fecha' : p.dia ? 'Cambiar fecha o número' : 'Poner la fecha de pago'}</button>
           {error && <p className="error">{error}</p>}
         </div>
       )}
 
       {abierto && editando && (
         <div className="prog-cuerpo">
-          <label className="prog-campo">
-            <span className="pequeno muted">Día del mes en que vence (31 = último día)</span>
-            <input value={dia} onChange={(e) => setDia(e.target.value.replace(/\D/g, '').slice(0, 2))} inputMode="numeric" placeholder="Ej. 15" />
-          </label>
+          {p.unaVez ? (
+            <label className="prog-campo">
+              <span className="pequeno muted">Fecha en que vence (se paga una sola vez)</span>
+              <input type="date" value={fecha} onChange={(e) => setFecha(e.target.value)} />
+            </label>
+          ) : (
+            <label className="prog-campo">
+              <span className="pequeno muted">Día del mes en que vence (31 = último día)</span>
+              <input value={dia} onChange={(e) => setDia(e.target.value.replace(/\D/g, '').slice(0, 2))} inputMode="numeric" placeholder="Ej. 15" />
+            </label>
+          )}
           {p.tipo === 'servicio' && (
             <label className="prog-campo">
               <span className="pequeno muted">Número de servicio</span>
