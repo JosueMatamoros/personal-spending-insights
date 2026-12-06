@@ -822,7 +822,7 @@ export default function App() {
           avisar={mostrarAviso}
           onCerrar={() => setPanel(null)}
           onCategorias={() => setPanel('categorias')}
-          onGrupo={() => setPanel('grupo-editar')}
+          onGrupo={soloGrupos ? null : () => setPanel('grupo-editar')}
           onCerrarSesion={() => { cerrarSesion(); salir(); }}
         />
       )}

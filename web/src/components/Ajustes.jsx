@@ -60,7 +60,7 @@ export default function Ajustes({ sesion, ambitoNombre, grupo, onCerrarSesion, o
           <ChevronRight size={20} color="var(--muted)" />
         </button>
 
-        {grupo && (
+        {grupo && onGrupo && (
           <button className="ajuste ajuste-btn" onClick={onGrupo}>
             <div>
               <p className="ajuste-nombre">Grupo {grupo.nombre}</p>
