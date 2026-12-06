@@ -11,9 +11,9 @@ import IngresosMes from './components/IngresosMes.jsx';
 import NuevoGasto from './components/NuevoGasto.jsx';
 import PagosGuias from './components/PagosGuias.jsx';
 import Programados, { fechaCorta } from './components/Programados.jsx';
-import Deudas, { NuevaDeuda } from './components/Deudas.jsx';
-import Cuentas from './components/Cuentas.jsx';
-import { ArrowLeftRight, CalendarClock, Check, ChevronLeft, ShoppingBasket, ChevronRight, CircleDashed, Compass, HandCoins, Landmark, MapPin, Plus, RefreshCw, ScanFace, Settings, Sprout, UserRound } from 'lucide-react';
+import Prestamos, { NuevaDeuda, prestamosPendientes } from './components/Deudas.jsx';
+import Cuentas, { calcularCuentas } from './components/Cuentas.jsx';
+import { ArrowLeftRight, CalendarClock, Check, ChevronLeft, ShoppingBasket, ChevronRight, CircleDashed, Compass, HandCoins, Landmark, MapPin, Plus, RefreshCw, Scale, ScanFace, Settings, Sprout, UserRound } from 'lucide-react';
 import { POR_CLASIFICAR, ZONAS, cat, categorias, idDe, llevaZona, miParte, normalizarCategoria, setCategorias, ubicacionActual } from './lib/categorias.js';
 import { iconoPorNombre } from './lib/iconos.js';
 import {
@@ -563,6 +563,26 @@ export default function App() {
         )}
       </section>
 
+      {grupo?.liquidacion && (() => {
+        const pend = prestamosPendientes(grupo);
+        const { pagos } = calcularCuentas(grupo, reporte.delMesTodos);
+        const conmigo = pagos.find((t) => t.de.id === yo || t.a.id === yo);
+        return (
+          <div className="accesos">
+            <button className="acceso tarjeta" onClick={() => setPanel('prestamos')}>
+              <HandCoins size={20} strokeWidth={2} color={pend.length ? '#D9B24C' : '#8FB573'} />
+              <strong>Préstamos</strong>
+              <span className="pequeno muted">{pend.length ? `${colones(pend.reduce((s, d) => s + d.monto, 0))} pendientes` : 'Al día'}</span>
+            </button>
+            <button className="acceso tarjeta" onClick={() => setPanel('cuentas')}>
+              <Scale size={20} strokeWidth={2} color="#8FB573" />
+              <strong>Cuentas de {nombreMes(mes, false).toLowerCase()}</strong>
+              <span className="pequeno muted">{conmigo ? (conmigo.de.id === yo ? `Pagas ${colones(conmigo.monto)}` : `Te pagan ${colones(conmigo.monto)}`) : 'Parejos'}</span>
+            </button>
+          </div>
+        );
+      })()}
+
       {!grupo && deben.length > 0 && (
         <section className="tarjeta categorias deben">
           <h2 className="tit-icono"><HandCoins size={18} strokeWidth={2} color="var(--musgo)" /> Te deben {colones(deben.reduce((s, p) => s + p.total, 0))}</h2>
@@ -636,8 +656,6 @@ export default function App() {
         );
       })()}
 
-      {grupo?.liquidacion && <Deudas grupo={grupo} yo={yo} onDatos={aplicar} avisar={mostrarAviso} onNueva={() => setPanel('deuda')} />}
-      {grupo?.liquidacion && <Cuentas grupo={grupo} movimientos={reporte.delMesTodos} yo={yo} mesNombre={nombreMes(mes, false).toLowerCase()} />}
 
       {reporte.pendientes.length > 0 && filtro !== POR_CLASIFICAR && (
         <button className="pendientes tarjeta" onClick={() => { setFiltro(POR_CLASIFICAR); setTimeout(() => document.querySelector('.movs')?.scrollIntoView({ behavior: 'smooth' }), 50); }}>
@@ -853,6 +871,12 @@ export default function App() {
             </div>
           </section>
         </div>
+      )}
+      {panel === 'prestamos' && grupo?.liquidacion && (
+        <Prestamos grupo={grupo} yo={yo} onDatos={aplicar} avisar={mostrarAviso} onNueva={() => setPanel('deuda')} onCerrar={() => setPanel(null)} />
+      )}
+      {panel === 'cuentas' && grupo?.liquidacion && (
+        <Cuentas grupo={grupo} movimientos={reporte.delMesTodos} prestamos={prestamosPendientes(grupo)} yo={yo} mesNombre={nombreMes(mes, false).toLowerCase()} onCerrar={() => setPanel(null)} />
       )}
       {panel === 'deuda' && grupo?.liquidacion && (
         <NuevaDeuda grupo={grupo} yo={yo} onCerrar={() => setPanel(null)}

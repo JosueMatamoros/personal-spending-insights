@@ -1,21 +1,20 @@
 import { useEffect, useState } from 'react';
-import { Check, ChevronDown, HandCoins, Plus, RotateCcw, Trash2, X } from 'lucide-react';
+import { Check, HandCoins, Plus, RotateCcw, Trash2, X } from 'lucide-react';
+import Pantalla from './Pantalla.jsx';
 import { colones, escribirMonto, etiquetaDia, leerMonto } from '../lib/formato.js';
 import { borrarDeuda, pagarDeuda } from '../lib/api.js';
 
-/**
- * Deudas entre los del grupo ("Gadyr me debe ₡5,000"). Se pagan cuando sea,
- * no esperan al fin de mes y no entran en las cuentas del mes.
- */
-export default function Deudas({ grupo, yo, onDatos, avisar, onNueva }) {
-  const [abierto, setAbierto] = useState(false);
+/** Préstamos pendientes del grupo (los que no se han pagado). */
+export const prestamosPendientes = (grupo) => (grupo.deudas || []).filter((d) => !d.pagadoEn);
+
+/** Pantalla completa de préstamos entre los del grupo ("Gadyr me debe ₡5,000"): se pagan cuando sea. */
+export default function Prestamos({ grupo, yo, onDatos, avisar, onNueva, onCerrar }) {
   const nombreDe = (id) => (id === yo ? 'Tú' : grupo.miembros.find((m) => m.id === id)?.nombre || '—');
   const a = (id) => (id === yo ? 'ti' : nombreDe(id));
   const deudas = grupo.deudas || [];
   const pendientes = deudas.filter((d) => !d.pagadoEn);
-  const pagadas = deudas.filter((d) => d.pagadoEn).slice(0, 5);
+  const pagadas = deudas.filter((d) => d.pagadoEn).slice(0, 8);
 
-  // Resumen por pareja (quién le debe a quién en total)
   const parejas = {};
   for (const d of pendientes) {
     const k = d.deudor + '>' + d.acreedor;
@@ -24,15 +23,12 @@ export default function Deudas({ grupo, yo, onDatos, avisar, onNueva }) {
     parejas[k].items.push(d);
   }
   const lista = Object.values(parejas).sort((x, y) => (y.deudor === yo || y.acreedor === yo) - (x.deudor === yo || x.acreedor === yo) || y.total - x.total);
-  const frase = (p) => `${nombreDe(p.deudor)} ${p.deudor === yo ? 'le debes' : 'le debe'} a ${a(p.acreedor)}`.replace(/^Tú le debes a/, 'Le debes a');
-  const resumen = lista.length
-    ? `${frase(lista[0])} ${colones(lista[0].total)}${lista.length > 1 ? ` · ${lista.length - 1} más` : ''}`
-    : 'Nadie le debe nada a nadie';
+  const frase = (p) => (p.deudor === yo ? `Le debes a ${a(p.acreedor)}` : `${nombreDe(p.deudor)} le debe a ${a(p.acreedor)}`);
 
   async function pagar(d, pagado = true) {
     try {
       onDatos(await pagarDeuda(d.id, pagado));
-      if (pagado) avisar(`Pagada: ${colones(d.monto)}`, 'ok', { texto: 'Deshacer', fn: () => pagar(d, false) });
+      if (pagado) avisar(`Pagado: ${colones(d.monto)}`, 'ok', { texto: 'Deshacer', fn: () => pagar(d, false) });
     } catch (e) { avisar(e.message, 'error'); }
   }
   async function borrar(d) {
@@ -40,58 +36,51 @@ export default function Deudas({ grupo, yo, onDatos, avisar, onNueva }) {
   }
 
   return (
-    <section className="tarjeta categorias cuentas">
-      <button className="cuentas-cab" onClick={() => setAbierto(!abierto)} aria-expanded={abierto}>
-        <HandCoins size={20} strokeWidth={2} color={pendientes.length ? '#D9B24C' : '#8FB573'} />
-        <span>
-          <strong>Préstamos{pendientes.length ? ` · ${colones(pendientes.reduce((s, d) => s + d.monto, 0))}` : ''}</strong>
-          <span className="pequeno muted">{resumen}</span>
-        </span>
-        <ChevronDown size={18} color="var(--muted)" className={abierto ? 'girado' : ''} />
-      </button>
-
-      {abierto && (
-        <div className="deudas-cuerpo">
-          {lista.map((p) => (
-            <div key={p.deudor + p.acreedor} className="deuda-pareja">
-              <p className="deuda-tit">
-                <span className="avatar avatar-debe">{nombreDe(p.deudor).slice(0, 1)}</span>
-                <span className="deuda-frase">{frase(p)}</span>
-                <span className="num">{colones(p.total)}</span>
-              </p>
-              <ul className="deben-items">
-                {p.items.map((d) => (
-                  <li key={d.id} className="deben-item">
-                    <span>{d.motivo || 'Sin detalle'} · <span className="muted">{etiquetaDia(d.creado)}</span></span>
-                    <span className="num">{colones(d.monto)}</span>
-                    {(d.creadoPor === yo || d.acreedor === yo) && (
-                      <button className="cobro-btn" onClick={() => borrar(d)} aria-label="Borrar deuda" title="Borrar"><Trash2 size={14} /></button>
-                    )}
-                    <button className="cobro-btn ok" onClick={() => pagar(d)} aria-label="Marcar pagada" title="Ya se pagó"><Check size={15} strokeWidth={2.6} /></button>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ))}
-          {pagadas.length > 0 && (
-            <>
-              <p className="dia-tit">Pagadas hace poco</p>
-              <ul className="deben-items deudas-pagadas">
-                {pagadas.map((d) => (
-                  <li key={d.id} className="deben-item">
-                    <span>{nombreDe(d.deudor)} → {nombreDe(d.acreedor)} · {d.motivo || 'Sin detalle'}</span>
-                    <span className="num">{colones(d.monto)}</span>
-                    <button className="cobro-btn" onClick={() => pagar(d, false)} aria-label="Marcar como no pagada" title="No se pagó"><RotateCcw size={14} /></button>
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
-          <button className="btn-sec btn-ancho" onClick={onNueva}><Plus size={17} strokeWidth={2.4} /> Anotar un préstamo</button>
+    <Pantalla titulo="Préstamos" subtitulo={pendientes.length ? `${colones(pendientes.reduce((s, d) => s + d.monto, 0))} pendientes` : 'Nadie le debe nada a nadie'} onCerrar={onCerrar}>
+      <p className="muted pequeno pantalla-ayuda">Plata que alguien le prestó a otro. Se paga cuando sea y no entra en las cuentas del mes (a menos que la sumes al conciliar).</p>
+      {lista.length === 0 && (
+        <div className="guias-listo">
+          <HandCoins size={34} strokeWidth={1.6} color="#8FB573" />
+          <p>No hay préstamos pendientes.</p>
         </div>
       )}
-
-    </section>
+      {lista.map((p) => (
+        <section key={p.deudor + p.acreedor} className="tarjeta categorias deuda-pareja">
+          <p className="deuda-tit">
+            <span className="avatar avatar-debe">{nombreDe(p.deudor).slice(0, 1)}</span>
+            <span className="deuda-frase">{frase(p)}</span>
+            <span className="num">{colones(p.total)}</span>
+          </p>
+          <ul className="deben-items">
+            {p.items.map((d) => (
+              <li key={d.id} className="deben-item">
+                <span>{d.motivo || 'Sin descripción'} · <span className="muted">{etiquetaDia(d.creado)}</span></span>
+                <span className="num">{colones(d.monto)}</span>
+                {(d.creadoPor === yo || d.acreedor === yo) && (
+                  <button className="cobro-btn" onClick={() => borrar(d)} aria-label="Borrar préstamo" title="Borrar"><Trash2 size={14} /></button>
+                )}
+                <button className="cobro-btn ok" onClick={() => pagar(d)} aria-label="Marcar pagado" title="Ya se pagó"><Check size={15} strokeWidth={2.6} /></button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+      {pagadas.length > 0 && (
+        <>
+          <p className="dia-tit">Pagados hace poco</p>
+          <ul className="deben-items deudas-pagadas pantalla-lista">
+            {pagadas.map((d) => (
+              <li key={d.id} className="deben-item">
+                <span>{nombreDe(d.deudor)} → {nombreDe(d.acreedor)} · {d.motivo || 'Sin descripción'}</span>
+                <span className="num">{colones(d.monto)}</span>
+                <button className="cobro-btn" onClick={() => pagar(d, false)} aria-label="Marcar como no pagado" title="No se pagó"><RotateCcw size={14} /></button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      <button className="btn-primario btn-ancho pantalla-accion" onClick={onNueva}><Plus size={17} strokeWidth={2.4} /> Anotar un préstamo</button>
+    </Pantalla>
   );
 }
 
@@ -151,7 +140,7 @@ export function NuevaDeuda({ grupo, yo, onGuardar, onCerrar }) {
         <p className="hoja-tit">¿Cuánto y por qué?</p>
         <div className="prog-cuerpo deuda-campos">
           <input className="campo-deuda" value={monto} onChange={(e) => setMonto(escribirMonto(e.target.value))} inputMode="numeric" placeholder="₡0" aria-label="Monto" />
-          <input className="campo-deuda" value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Ej. Uber del sábado (opcional)" maxLength={120} aria-label="Motivo" />
+          <input className="campo-deuda" value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Descripción" maxLength={120} aria-label="Motivo" />
           {error && <p className="error">{error}</p>}
           <button className="btn-primario btn-ancho" disabled={guardando} onClick={guardar}>
             {guardando ? 'Guardando…' : `${deudor === yo ? 'Le debo' : `${grupo.miembros.find((m) => m.id === deudor)?.nombre} le debe`} ${monto ? '₡' + monto : ''} a ${acreedor === yo ? 'mí' : grupo.miembros.find((m) => m.id === acreedor)?.nombre}`}

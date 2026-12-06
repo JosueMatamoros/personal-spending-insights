@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ChevronDown, Scale } from 'lucide-react';
+import Pantalla from './Pantalla.jsx';
 import { colones } from '../lib/formato.js';
 
 /**
@@ -35,65 +35,149 @@ export function calcularCuentas(grupo, movimientos) {
   return { personas, pagos };
 }
 
-export default function Cuentas({ grupo, movimientos, yo, mesNombre }) {
-  const [abierto, setAbierto] = useState(false);
-  if (!movimientos.length) return null;
-  const { personas, pagos } = calcularCuentas(grupo, movimientos);
-  const nombre = (p) => (p.id === yo ? 'Tú' : p.nombre);
-  const resumen = pagos.length
-    ? pagos.length === 1 ? `${nombre(pagos[0].de)} le paga ${colones(pagos[0].monto)} a ${pagos[0].a.id === yo ? 'ti' : pagos[0].a.nombre}` : `${pagos.length} pagos para quedar parejos`
-    : 'Están parejos';
-  return (
-    <section className="tarjeta categorias cuentas">
-      <button className="cuentas-cab" onClick={() => setAbierto(!abierto)} aria-expanded={abierto}>
-        <Scale size={20} strokeWidth={2} color="#8FB573" />
-        <span>
-          <strong>Cuentas de {mesNombre}</strong>
-          <span className="pequeno muted">{resumen}</span>
-        </span>
-        <ChevronDown size={18} color="var(--muted)" className={abierto ? 'girado' : ''} />
-      </button>
+/**
+ * Junta, pareja por pareja, lo que sale de las cuentas del mes con los
+ * préstamos pendientes: "Gadyr te tenía que pagar ₡6,400 pero tú le debías
+ * ₡5,000 → te paga ₡1,400".
+ */
+export function conciliar(pagos, prestamos) {
+  const par = {};
+  const k = (x, y) => [x, y].sort().join('|');
+  const sumar = (de, a, monto, tipo) => {
+    const key = k(de, a);
+    const p = (par[key] ||= { x: [de, a].sort()[0], y: [de, a].sort()[1], neto: 0, cuentas: [], prestamos: [] });
+    const signo = de === p.x ? 1 : -1; // positivo: x le paga a y
+    p.neto += signo * monto;
+    p[tipo].push({ de, a, monto });
+  };
+  for (const t of pagos) sumar(t.de.id, t.a.id, t.monto, 'cuentas');
+  for (const d of prestamos) sumar(d.deudor, d.acreedor, d.monto, 'prestamos');
+  return Object.values(par).map((p) => ({
+    ...p, de: p.neto >= 0 ? p.x : p.y, a: p.neto >= 0 ? p.y : p.x, monto: Math.abs(p.neto),
+  }));
+}
 
-      {abierto && (
-        <>
-          {pagos.length > 0 && (
-            <ul className="transferencias">
-              {pagos.map((x) => (
-                <li key={x.de.id + x.a.id} className="transferencia">
-                  <span className="tr-persona">
-                    <span className="avatar avatar-debe">{x.de.nombre.slice(0, 1)}</span>
-                    <span className="pequeno">{nombre(x.de)}</span>
-                  </span>
-                  <span className="tr-flecha">
-                    <span className="tr-monto num">{colones(x.monto)}</span>
-                    <span className="tr-linea" />
-                    <span className="pequeno muted">le paga a</span>
-                  </span>
-                  <span className="tr-persona">
-                    <span className="avatar">{x.a.nombre.slice(0, 1)}</span>
-                    <span className="pequeno">{nombre(x.a)}</span>
-                  </span>
+export default function Cuentas({ grupo, movimientos, prestamos, yo, mesNombre, onCerrar }) {
+  const [conPrestamos, setConPrestamos] = useState(false);
+  const { personas, pagos } = calcularCuentas(grupo, movimientos);
+  const persona = (id) => grupo.miembros.find((m) => m.id === id) || { id, nombre: '—' };
+  const nombre = (id) => (id === yo ? 'Tú' : persona(id).nombre);
+  const a = (id) => (id === yo ? 'ti' : persona(id).nombre);
+  const total = movimientos.reduce((s, g) => s + (g.caja ? 0 : g.monto), 0);
+  const finales = conPrestamos
+    ? conciliar(pagos, prestamos).filter((p) => p.monto >= 1)
+    : pagos.map((t) => ({ de: t.de.id, a: t.a.id, monto: t.monto, cuentas: [], prestamos: [] }));
+
+  // Categorías con reparto propio (ej. Servicios 50/25/25)
+  const conReparto = (grupo.categorias || []).filter((c) => c.reparto).map((c) => {
+    const movs = movimientos.filter((g) => g.categoriaId === c.id && !g.caja);
+    const t = movs.reduce((s, g) => s + g.monto, 0);
+    const suma = grupo.miembros.reduce((s, m) => s + (Number(c.reparto[m.id]) || 0), 0) || 1;
+    return {
+      ...c, total: t,
+      filas: grupo.miembros.map((m) => ({
+        id: m.id, pct: Math.round(((Number(c.reparto[m.id]) || 0) / suma) * 100),
+        toca: t * (Number(c.reparto[m.id]) || 0) / suma,
+        puso: movs.filter((g) => g.usuarioId === m.id).reduce((s, g) => s + g.monto, 0),
+      })),
+    };
+  });
+
+  const explicar = (p) => {
+    const partes = [];
+    for (const c of p.cuentas) partes.push(`por las cuentas ${c.de === yo ? 'tú le tenías que pagar' : `${nombre(c.de)} le tenía que pagar`} ${colones(c.monto)} a ${a(c.a)}`);
+    const porPar = {};
+    for (const d of p.prestamos) porPar[d.de + d.a] = { ...d, monto: (porPar[d.de + d.a]?.monto || 0) + d.monto };
+    for (const d of Object.values(porPar)) partes.push(`${d.de === yo ? 'tú le debías' : `${nombre(d.de)} le debía`} ${colones(d.monto)} a ${a(d.a)} en préstamos`);
+    if (partes.length < 2) return null;
+    const txt = partes.join(', pero ');
+    return txt.charAt(0).toUpperCase() + txt.slice(1) + '.';
+  };
+
+  return (
+    <Pantalla titulo={`Cuentas de ${mesNombre}`} subtitulo={`${colones(total)} gastados entre ${grupo.miembros.length}`} onCerrar={onCerrar}>
+      <section className="tarjeta categorias">
+        <h2>Cuánto puso cada uno</h2>
+        <ul className="cuentas-lista">
+          {personas.map((p) => (
+            <li key={p.id} className="cuentas-fila">
+              <span className="avatar">{p.nombre.slice(0, 1)}</span>
+              <span className="cuentas-txt">
+                <strong>{nombre(p.id)}</strong>
+                <span className="pequeno muted">Puso {colones(p.puso)} · le toca {colones(p.toca)}</span>
+              </span>
+              <span className={'num cuentas-saldo ' + (p.saldo > 0.5 ? 'baja' : p.saldo < -0.5 ? 'sube' : '')}>
+                {Math.abs(p.saldo) < 1 ? 'Parejo' : (p.saldo > 0 ? '+' : '−') + colones(Math.abs(p.saldo))}
+              </span>
+            </li>
+          ))}
+        </ul>
+        <p className="muted pequeno">+ puso de más · − le falta poner</p>
+      </section>
+
+      <section className="tarjeta categorias">
+        <div className="cuentas-tit">
+          <h2>Quién le paga a quién</h2>
+        </div>
+        <div className="ajuste conciliar">
+          <div>
+            <p className="ajuste-nombre">Sumar los préstamos</p>
+            <p className="muted pequeno">{prestamos.length ? `Junta los ${colones(prestamos.reduce((s, d) => s + d.monto, 0))} en préstamos pendientes y paga solo la diferencia` : 'No hay préstamos pendientes'}</p>
+          </div>
+          <button role="switch" aria-checked={conPrestamos} className={'switch' + (conPrestamos ? ' on' : '')} disabled={!prestamos.length} onClick={() => setConPrestamos(!conPrestamos)}>
+            <span />
+          </button>
+        </div>
+        {finales.length === 0 ? (
+          <p className="muted">Están parejos: nadie le debe nada a nadie.</p>
+        ) : (
+          <ul className="transferencias">
+            {finales.map((x) => {
+              const exp = conPrestamos ? explicar(x) : null;
+              return (
+                <li key={x.de + x.a}>
+                  <div className="transferencia">
+                    <span className="tr-persona">
+                      <span className="avatar avatar-debe">{persona(x.de).nombre.slice(0, 1)}</span>
+                      <span className="pequeno">{nombre(x.de)}</span>
+                    </span>
+                    <span className="tr-flecha">
+                      <span className="tr-monto num">{colones(x.monto)}</span>
+                      <span className="tr-linea" />
+                      <span className="pequeno muted">le paga a</span>
+                    </span>
+                    <span className="tr-persona">
+                      <span className="avatar">{persona(x.a).nombre.slice(0, 1)}</span>
+                      <span className="pequeno">{nombre(x.a)}</span>
+                    </span>
+                  </div>
+                  {exp && <p className="pequeno muted tr-explica">{exp} {x.de === yo ? 'Pagas' : `${nombre(x.de)} paga`} solo la diferencia.</p>}
                 </li>
-              ))}
-            </ul>
-          )}
+              );
+            })}
+          </ul>
+        )}
+        {conPrestamos && finales.length > 0 && <p className="muted pequeno cuentas-nota">Cuando se paguen, marquen los préstamos como pagados en Préstamos.</p>}
+      </section>
+
+      {conReparto.map((c) => (
+        <section key={c.id} className="tarjeta categorias">
+          <h2>{c.nombre} · {colones(c.total)}</h2>
           <ul className="cuentas-lista">
-            {personas.map((p) => (
-              <li key={p.id} className="cuentas-fila">
-                <span className="avatar">{p.nombre.slice(0, 1)}</span>
+            {c.filas.map((f) => (
+              <li key={f.id} className="cuentas-fila">
+                <span className="avatar">{persona(f.id).nombre.slice(0, 1)}</span>
                 <span className="cuentas-txt">
-                  <strong>{nombre(p)}</strong>
-                  <span className="pequeno muted">Puso {colones(p.puso)} · le toca {colones(p.toca)}</span>
+                  <strong>{nombre(f.id)} · {f.pct}%</strong>
+                  <span className="pequeno muted">Pagó {colones(f.puso)}</span>
                 </span>
-                <span className={'num cuentas-saldo ' + (p.saldo > 0.5 ? 'baja' : p.saldo < -0.5 ? 'sube' : '')}>
-                  {Math.abs(p.saldo) < 1 ? 'Parejo' : (p.saldo > 0 ? '+' : '−') + colones(Math.abs(p.saldo))}
-                </span>
+                <span className="num cuentas-saldo">{colones(f.toca)}</span>
               </li>
             ))}
           </ul>
-          <p className="muted pequeno cuentas-nota">Servicios se reparten según el porcentaje de cada uno; lo demás, en partes iguales. Las deudas van aparte.</p>
-        </>
-      )}
-    </section>
+          <p className="muted pequeno">A la derecha, lo que le toca a cada uno. Lo demás se reparte en partes iguales.</p>
+        </section>
+      ))}
+    </Pantalla>
   );
 }

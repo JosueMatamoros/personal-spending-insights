@@ -552,3 +552,22 @@ input, select, textarea { font-size: max(16px, 1em); }
 .elegir-op strong { font-size: 1rem; }
 .elegir-ico { flex: none; width: 48px; height: 48px; border-radius: 14px; display: grid; place-items: center; background: var(--musgo-suave); color: var(--musgo); }
 .elegir-ico.prestamo { background: rgba(217, 178, 76, 0.16); color: #D9B24C; }
+.accesos { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
+.acceso { display: grid; justify-items: start; gap: 4px; padding: 14px; text-align: left; color: var(--texto); }
+.acceso strong { font-size: 0.92rem; margin-top: 4px; }
+.pantalla-velo { align-items: stretch; background: var(--fondo); animation: none; }
+.pantalla {
+  width: 100%; max-width: 520px; height: 100dvh; overflow: auto; overscroll-behavior: contain;
+  padding: calc(env(safe-area-inset-top) + 10px) 16px calc(env(safe-area-inset-bottom) + 28px);
+  display: flex; flex-direction: column; gap: 12px; animation: entrar-pantalla 0.22s ease;
+}
+@keyframes entrar-pantalla { from { transform: translateX(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+.pantalla-cab { display: flex; align-items: center; gap: 6px; margin-left: -10px; }
+.pantalla-cab h1 { font-size: 1.3rem; }
+.pantalla-ayuda { margin-top: -4px; }
+.pantalla-lista { margin-left: 0; }
+.pantalla-accion { margin-top: 6px; }
+.pantalla .tarjeta { margin: 0; }
+.pantalla .tarjeta h2 { margin-bottom: 10px; }
+.conciliar { margin: 0 0 12px; padding: 12px; border-radius: 14px; background: var(--superficie-2); }
+.tr-explica { margin: 6px 4px 4px; line-height: 1.4; }
