@@ -500,3 +500,26 @@ input, select, textarea { font-size: max(16px, 1em); }
 .deben-persona > .num, .deben-item > .num, .cobro > .num { flex: none; white-space: nowrap; }
 .deben-persona .avatar, .cobro .avatar { flex: none; }
 .dividir-txt { min-width: 0; }
+
+/* ── Pagos programados y cuentas del grupo ── */
+.prox-pago.tranquilo { border-color: var(--borde); background: var(--superficie); }
+.prog-mal { color: #F0B7A8; font-weight: 600; }
+.prog-ojo { color: #D9B24C; font-weight: 600; }
+.prog-tenue { color: var(--muted); }
+.prog { gap: 0; }
+.prog-listo { opacity: 0.8; }
+.prog-cab { width: 100%; display: flex; align-items: center; gap: 12px; text-align: left; color: var(--texto); }
+.prog-cuerpo { display: grid; gap: 10px; margin-top: 12px; }
+.prog-num { justify-self: start; color: var(--texto); }
+.prog-editar { justify-self: start; display: inline-flex; align-items: center; gap: 6px; }
+.prog-campo { display: grid; gap: 6px; }
+.prog-campo input { height: 48px; padding: 0 14px; border-radius: 14px; border: 1px solid var(--borde); background: var(--superficie-2); color: var(--texto); font: inherit; font-size: 16px; }
+.girado { transform: rotate(180deg); }
+.cuentas-lista { display: grid; gap: 10px; margin: 6px 0 14px; }
+.cuentas-fila { display: flex; align-items: center; gap: 12px; }
+.cuentas-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.cuentas-saldo { font-weight: 700; white-space: nowrap; }
+.cuentas-pagos { display: grid; gap: 8px; padding: 12px; border-radius: 14px; background: var(--superficie-2); border: 1px solid var(--borde); }
+.cuentas-pagos li { display: flex; align-items: center; gap: 8px; font-size: 0.92rem; }
+.cuentas-pagos .num { margin-left: auto; font-weight: 700; }
+.cuentas-nota { margin-top: 10px; }

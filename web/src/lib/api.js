@@ -96,3 +96,5 @@ export const pagarGuia = (grupoId, slotId, datos) => llamar('PUT', `/grupos/${gr
 export const clavePush = () => llamar('GET', '/push/clave');
 export const suscribirPush = (subscription) => llamar('POST', '/push/suscribir', { subscription });
 export const desuscribirPush = (endpoint) => llamar('POST', '/push/desuscribir', { endpoint });
+export const pagarProgramado = (grupoId, id, datos) => llamar('POST', `/grupos/${grupoId}/programados/${id}/pagar`, datos);
+export const editarProgramado = (grupoId, id, datos) => llamar('PATCH', `/grupos/${grupoId}/programados/${id}`, datos);

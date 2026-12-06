@@ -10,7 +10,9 @@ import HojaCategoria from './components/HojaCategoria.jsx';
 import IngresosMes from './components/IngresosMes.jsx';
 import NuevoGasto from './components/NuevoGasto.jsx';
 import PagosGuias from './components/PagosGuias.jsx';
-import { Check, ChevronLeft, ChevronRight, CircleDashed, Compass, HandCoins, Landmark, MapPin, Plus, RefreshCw, ScanFace, Settings, Sprout, UserRound } from 'lucide-react';
+import Programados, { cuandoVence } from './components/Programados.jsx';
+import Cuentas from './components/Cuentas.jsx';
+import { CalendarClock, Check, ChevronLeft, ChevronRight, CircleDashed, Compass, HandCoins, Landmark, MapPin, Plus, RefreshCw, ScanFace, Settings, Sprout, UserRound } from 'lucide-react';
 import { POR_CLASIFICAR, ZONAS, cat, categorias, idDe, llevaZona, miParte, normalizarCategoria, setCategorias, ubicacionActual } from './lib/categorias.js';
 import { iconoPorNombre } from './lib/iconos.js';
 import {
@@ -52,7 +54,7 @@ export default function App() {
   const [abiertoDeben, setAbiertoDeben] = useState(null);
   const [editando, setEditando] = useState(null);
   const ubicacionRef = useRef(null); // ubicación del teléfono, pedida al abrir "Agregar gasto"
-  const [panel, setPanel] = useState(null); // ajustes | categorias | nuevo | grupo-nuevo | grupo-editar | faceid | guias
+  const [panel, setPanel] = useState(null); // ajustes | categorias | nuevo | grupo-nuevo | grupo-editar | faceid | guias | pagos
   useEffect(() => {
     ubicacionRef.current = panel === 'nuevo' ? ubicacionActual(8000) : null;
   }, [panel]);
@@ -210,6 +212,14 @@ export default function App() {
   useEffect(() => {
     if (bloqueado || !datos.usuario) return;
     const abrir = () => {
+      // Aviso de un pago programado: #pagos=<grupoId>
+      const pg = location.hash.match(/^#pagos=(.+)$/);
+      if (pg) {
+        history.replaceState(null, '', location.pathname + location.search);
+        const gid = decodeURIComponent(pg[1]);
+        if (datos.grupos.some((g) => g.id === gid)) { setAmbito(gid); setMes(claveMes(new Date())); setPanel('pagos'); }
+        return;
+      }
       const m = location.hash.match(/^#gasto=(.+)$/);
       if (!m) return;
       const id = decodeURIComponent(m[1]);
@@ -419,7 +429,7 @@ export default function App() {
     const pendientes = delMes.filter((g) => g.categoria === POR_CLASIFICAR);
     const proximosVisibles = proximos.filter((g) => !filtro || g.categoria === filtro);
     return {
-      total, totalPrev, hayPrev, esMesActual, prev, porCat, porPersona, totalGrupo, personaSel, dias, pendientes, proximos: proximosVisibles, cantidad: delMes.length,
+      total, totalPrev, hayPrev, esMesActual, prev, porCat, porPersona, totalGrupo, delMesTodos, personaSel, dias, pendientes, proximos: proximosVisibles, cantidad: delMes.length,
       porZona, sinZona, catsZona, hayZona: conZona.length > 0 || Boolean(zonaCat),
     };
   }, [gastos, mes, filtro, grupo, persona, zona, zonaCat]);
@@ -601,6 +611,38 @@ export default function App() {
           <ChevronRight size={18} color="var(--muted)" />
         </button>
       )}
+
+      {grupo?.programados?.length > 0 && reporte.esMesActual && (() => {
+        // El próximo pago sin pagar (o "todo pagado"): discreto salvo que esté por vencer.
+        const sinPagar = grupo.programados.filter((p) => !p.pagado)
+          .sort((a, b) => (a.diasFalta ?? 999) - (b.diasFalta ?? 999));
+        const prox = sinPagar[0];
+        const est = prox ? cuandoVence(prox) : null;
+        const urgente = est && (est.tono === 'mal' || est.tono === 'ojo');
+        return (
+          <button className={'pendientes tarjeta prox-pago' + (urgente ? '' : ' tranquilo')} onClick={() => setPanel('pagos')}>
+            <CalendarClock size={22} strokeWidth={2} color={urgente ? '#D9B24C' : 'var(--musgo)'} />
+            <span>
+              {prox ? (
+                <>
+                  <strong>{prox.titulo} · <span className={'prog-' + est.tono}>{est.texto.toLowerCase()}</span></strong>
+                  <span className="muted pequeno">
+                    {[prox.numeroServicio && `Servicio ${prox.numeroServicio}`, prox.tipo === 'fijo' && prox.monto && colones(prox.monto), sinPagar.length > 1 && `${sinPagar.length - 1} más por pagar`].filter(Boolean).join(' · ') || 'Toca para ver los pagos del mes'}
+                  </span>
+                </>
+              ) : (
+                <>
+                  <strong>Pagos del mes al día</strong>
+                  <span className="muted pequeno">{grupo.programados.map((p) => p.nombre).join(', ')}</span>
+                </>
+              )}
+            </span>
+            <ChevronRight size={18} color="var(--muted)" />
+          </button>
+        );
+      })()}
+
+      {grupo?.liquidacion && <Cuentas grupo={grupo} movimientos={reporte.delMesTodos} yo={yo} mesNombre={nombreMes(mes, false).toLowerCase()} />}
 
       {reporte.pendientes.length > 0 && filtro !== POR_CLASIFICAR && (
         <button className="pendientes tarjeta" onClick={() => { setFiltro(POR_CLASIFICAR); setTimeout(() => document.querySelector('.movs')?.scrollIntoView({ behavior: 'smooth' }), 50); }}>
@@ -799,6 +841,9 @@ export default function App() {
         />
       )}
       {panel === 'nuevo' && <NuevoGasto ambitoNombre={grupo ? `el grupo ${grupo.nombre}` : 'tus gastos personales'} pagadores={grupo ? pagadoresDe(grupo) : null} yo={yo} onGuardar={agregar} onCerrar={() => setPanel(null)} />}
+      {panel === 'pagos' && grupo?.programados?.length > 0 && (
+        <Programados grupo={grupo} yo={yo} onDatos={(d) => { aplicar(d); mostrarAviso('Listo'); }} onCerrar={() => setPanel(null)} />
+      )}
       {panel === 'guias' && grupo?.pagosGuias && (
         <PagosGuias grupo={grupo} yo={yo} onDatos={aplicar} onCerrar={() => setPanel(null)} />
       )}
