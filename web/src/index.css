@@ -571,3 +571,9 @@ input, select, textarea { font-size: max(16px, 1em); }
 .pantalla .tarjeta h2 { margin-bottom: 10px; }
 .conciliar { margin: 0 0 12px; padding: 12px; border-radius: 14px; background: var(--superficie-2); }
 .tr-explica { margin: 6px 4px 4px; line-height: 1.4; }
+.chip-grupo {
+  display: inline-block; margin-right: 6px; padding: 1px 7px; border-radius: 99px; vertical-align: 1px;
+  font-size: 0.68rem; font-weight: 700; color: var(--c, var(--musgo));
+  background: color-mix(in srgb, var(--c, var(--musgo)) 16%, transparent);
+}
+.debes { margin: 8px 0 0; }

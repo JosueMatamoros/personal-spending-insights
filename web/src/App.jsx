@@ -16,8 +16,9 @@ import Cuentas, { calcularCuentas } from './components/Cuentas.jsx';
 import { ArrowLeftRight, CalendarClock, Check, ChevronLeft, ShoppingBasket, ChevronRight, CircleDashed, Compass, HandCoins, Landmark, MapPin, Plus, RefreshCw, Scale, ScanFace, Settings, Sprout, UserRound } from 'lucide-react';
 import { POR_CLASIFICAR, ZONAS, cat, categorias, idDe, llevaZona, miParte, normalizarCategoria, setCategorias, ubicacionActual } from './lib/categorias.js';
 import { iconoPorNombre } from './lib/iconos.js';
+import { partesDeGrupos, prestamosMios } from './lib/grupos.js';
 import {
-  SesionVencida, agregarCobro, anotarDeuda, borrarCobro, cambiarZona, marcarCobros, borrarCategoria, borrarSesion, cambiarCategoria, cerrarSesion, crearCategoria, crearGasto, crearGrupo,
+  SesionVencida, agregarCobro, anotarDeuda, pagarDeuda, borrarCobro, cambiarZona, marcarCobros, borrarCategoria, borrarSesion, cambiarCategoria, cerrarSesion, crearCategoria, crearGasto, crearGrupo,
   editarCategoria, editarGasto, editarGrupo, eliminarGasto, guardarCache, leerCache, leerSesion, moverGasto, obtenerDatos, restaurarGasto, sincronizar,
 } from './lib/api.js';
 import { K_PREGUNTADO, activarFaceId, esAndroid, faceIdActivo, faceIdDisponible } from './lib/faceid.js';
@@ -74,9 +75,11 @@ export default function App() {
   // Las categorías activas son las del ámbito (las usan Badge, Dona, las hojas…)
   setCategorias(scope.categorias?.length ? scope.categorias : null);
   const gastos = useMemo(
-    // `parte`: lo que de verdad gasté (el total menos lo que otros me deben)
-    () => (scope.movimientos || []).map((g) => ({ ...g, categoria: normalizarCategoria(g.categoria), parte: miParte(g) })),
-    [scope]  
+    // `parte`: lo que de verdad gasté (el total menos lo que otros me deben).
+    // En personal también va mi parte de los grupos con cuentas (ej. 33% de la comida de KG Depa).
+    () => [...(scope.movimientos || []), ...(grupo || soloGrupos ? [] : partesDeGrupos(datos, yo))]
+      .map((g) => ({ ...g, categoria: normalizarCategoria(g.categoria), parte: miParte(g) })),
+    [scope, grupo, soloGrupos, datos, yo]
   );
 
   function setAmbito(a) {
@@ -308,9 +311,17 @@ export default function App() {
     }
   }
 
-  async function pagaron(ids, quien) {
-    const d = await hacer(() => marcarCobros(ids, true), { error: 'No se pudo marcar' });
-    if (d) mostrarAviso(`${quien} ya te pagó`, 'ok', { texto: 'Deshacer', fn: async () => { setAviso(null); await hacer(() => marcarCobros(ids, false)); } });
+  // Marca pagados cobros personales y/o préstamos de grupo (items de "Te deben" / "Debes")
+  async function marcarItems(items, pagado) {
+    const cobros = items.filter((k) => !k.deuda).map((k) => k.id);
+    let d = null;
+    if (cobros.length) d = await marcarCobros(cobros, pagado);
+    for (const k of items.filter((x) => x.deuda)) d = await pagarDeuda(k.id, pagado);
+    return d;
+  }
+  async function pagaron(items, quien, debo = false) {
+    const d = await hacer(() => marcarItems(items, true), { error: 'No se pudo marcar' });
+    if (d) mostrarAviso(debo ? `Le pagaste a ${quien}` : `${quien} ya te pagó`, 'ok', { texto: 'Deshacer', fn: async () => { setAviso(null); await hacer(() => marcarItems(items, false)); } });
   }
 
   async function mover(g, grupoId) {
@@ -411,11 +422,11 @@ export default function App() {
       : [];
 
     // Por zona (solo personal): supermercado, comida y salidas
-    const conZona = grupo ? [] : delMes.filter((g) => llevaZona(g.categoria) && (!zonaCat || g.categoria === zonaCat));
-    const catsZona = grupo ? [] : categorias().filter((c) => llevaZona(c.nombre) && delMes.some((g) => g.categoria === c.nombre));
+    const conZona = grupo ? [] : delMes.filter((g) => !g.deGrupo && llevaZona(g.categoria) && (!zonaCat || g.categoria === zonaCat));
+    const catsZona = grupo ? [] : categorias().filter((c) => llevaZona(c.nombre) && delMes.some((g) => !g.deGrupo && g.categoria === c.nombre));
     const porZona = ZONAS.map((z) => ({ ...z, total: suma(conZona.filter((g) => g.zona === z.id)), cantidad: conZona.filter((g) => g.zona === z.id).length }));
     const sinZona = conZona.filter((g) => !g.zona);
-    const zonaOk = (g) => !zona || (llevaZona(g.categoria) && (!zonaCat || g.categoria === zonaCat) && (zona === 'sin' ? !g.zona : g.zona === zona));
+    const zonaOk = (g) => !zona || (!g.deGrupo && (llevaZona(g.categoria) && (!zonaCat || g.categoria === zonaCat) && (zona === 'sin' ? !g.zona : g.zona === zona)));
 
     const movimientos = delMes
       .filter((g) => (!filtro || g.categoria === filtro) && zonaOk(g))
@@ -436,9 +447,16 @@ export default function App() {
   }, [gastos, mes, filtro, grupo, persona, zona, zonaCat]);
 
   // Te deben (personal, de todos los meses): pendientes agrupados por persona
+  const prestamos = useMemo(() => (grupo || soloGrupos ? { meDeben: [], debo: [] } : prestamosMios(datos, yo)), [datos, yo, grupo, soloGrupos]);
   const deben = useMemo(() => {
     if (grupo) return [];
     const m = {};
+    for (const k of prestamos.meDeben) {
+      const clave = k.persona.trim().toLowerCase();
+      (m[clave] ||= { persona: k.persona.trim(), total: 0, items: [] });
+      m[clave].total += k.monto;
+      m[clave].items.push(k);
+    }
     for (const g of datos.personal.movimientos || []) {
       for (const k of g.cobros || []) {
         if (k.pagado) continue;
@@ -449,7 +467,7 @@ export default function App() {
       }
     }
     return Object.values(m).sort((a, b) => b.total - a.total);
-  }, [datos, grupo]);
+  }, [datos, grupo, prestamos]);
   const personasDeben = useMemo(() => {
     const s = new Set();
     for (const g of datos.personal.movimientos || []) for (const k of g.cobros || []) s.add(k.persona.trim());
@@ -471,6 +489,11 @@ export default function App() {
   const gastoEditando = editando ? gastos.find((g) => g.id === editando) : null;
   const personaInfo = reporte.personaSel && grupo ? pagadoresDe(grupo).find((m) => m.id === reporte.personaSel) : null;
   const nombrePersona = personaInfo ? (personaInfo.id === yo ? 'Tú' : personaInfo.nombre) : null;
+  // Un gasto de grupo que aparece en personal (mi parte): abre el original en el grupo
+  function abrirMov(g) {
+    if (g.deGrupo) { setAmbito(g.deGrupo.id); setEditando(g.origenId); return; }
+    setEditando(g.id);
+  }
   function elegirPersona(id) {
     setPersona((p) => (p === id ? null : id));
     setFiltro(null);
@@ -604,13 +627,13 @@ export default function App() {
                       <ul className="deben-items">
                         {p.items.map((k) => (
                           <li key={k.id} className="deben-item">
-                            <span>{nombreComercio(k.comercio)} · <span className="muted">{etiquetaDia(k.fecha.slice(0, 10))}</span></span>
+                            <span>{k.grupo && <span className="chip-grupo" style={{ '--c': k.grupoColor }}>{k.grupo}</span>}{nombreComercio(k.comercio)} · <span className="muted">{etiquetaDia(k.fecha.slice(0, 10))}</span></span>
                             <span className="num">{colones(k.monto)}</span>
-                            <button className="cobro-btn" onClick={() => pagaron([k.id], p.persona)} aria-label="Ya me pagó esto" title="Ya me pagó esto"><Check size={15} strokeWidth={2.6} /></button>
+                            <button className="cobro-btn" onClick={() => pagaron([k], p.persona)} aria-label="Ya me pagó esto" title="Ya me pagó esto"><Check size={15} strokeWidth={2.6} /></button>
                           </li>
                         ))}
                       </ul>
-                      <button className="btn-sec btn-ancho" onClick={() => { setAbiertoDeben(null); pagaron(p.items.map((k) => k.id), p.persona); }}>
+                      <button className="btn-sec btn-ancho" onClick={() => { setAbiertoDeben(null); pagaron(p.items, p.persona); }}>
                         <Check size={17} strokeWidth={2.4} /> {p.persona} ya me pagó todo
                       </button>
                     </>
@@ -618,6 +641,21 @@ export default function App() {
                 </li>
               );
             })}
+          </ul>
+        </section>
+      )}
+
+      {!grupo && prestamos.debo.length > 0 && (
+        <section className="tarjeta categorias deben">
+          <h2 className="tit-icono"><HandCoins size={18} strokeWidth={2} color="#D9B24C" /> Debes {colones(prestamos.debo.reduce((s, k) => s + k.monto, 0))}</h2>
+          <ul className="deben-items debes">
+            {prestamos.debo.map((k) => (
+              <li key={k.id} className="deben-item">
+                <span><span className="chip-grupo" style={{ '--c': k.grupoColor }}>{k.grupo}</span>A {k.persona} · {k.comercio}</span>
+                <span className="num">{colones(k.monto)}</span>
+                <button className="cobro-btn" onClick={() => pagaron([k], k.persona, true)} aria-label="Ya le pagué" title="Ya le pagué"><Check size={15} strokeWidth={2.6} /></button>
+              </li>
+            ))}
           </ul>
         </section>
       )}
@@ -785,10 +823,10 @@ export default function App() {
                 <ul className="tarjeta lista-mov proximos">
                   {reporte.proximos.map((g) => (
                     <li key={g.id}>
-                      <button className="mov" onClick={() => setEditando(g.id)}>
+                      <button className="mov" onClick={() => abrirMov(g)}>
                         <Badge categoria={g.categoria} />
                         <span className="mov-txt">
-                          <span className="mov-nombre">{nombreComercio(g.comercio)}</span>
+                          <span className="mov-nombre">{g.deGrupo && <span className="chip-grupo" style={{ '--c': g.deGrupo.color }}>{g.deGrupo.nombre}</span>}{nombreComercio(g.comercio)}</span>
                           <span className="pequeno muted">
                             {grupo ? (g.usuarioId === yo && !g.caja ? 'Tú' : g.quien) + ' · ' : ''}
                             {etiquetaDia(g.fecha.slice(0, 10))} · {hora(g.fecha)}
@@ -807,12 +845,13 @@ export default function App() {
                 <ul className="tarjeta lista-mov">
                   {d.items.map((g) => (
                     <li key={g.id}>
-                      <button className="mov" onClick={() => setEditando(g.id)}>
+                      <button className="mov" onClick={() => abrirMov(g)}>
                         <Badge categoria={g.categoria} />
                         <span className="mov-txt">
-                          <span className="mov-nombre">{nombreComercio(g.comercio)}</span>
+                          <span className="mov-nombre">{g.deGrupo && <span className="chip-grupo" style={{ '--c': g.deGrupo.color }}>{g.deGrupo.nombre}</span>}{nombreComercio(g.comercio)}</span>
                           <span className="pequeno muted">
                             {grupo ? (g.usuarioId === yo && !g.caja ? 'Tú' : g.quien) + ' · ' : ''}
+                            {g.deGrupo ? `Tu parte: ${g.pct}% de ${colones(g.montoTotal)} · pagó ${g.usuarioId === yo ? 'tú' : g.quien} · ` : ''}
                             {g.banco ? `${g.banco}${g.tipo === 'SINPE' ? ' · SINPE' : ''} · ` : ''}
                             {hora(g.fecha)}
                             {!grupo && g.zona && llevaZona(g.categoria) ? ` · ${ZONAS.find((z) => z.id === g.zona)?.nombre}` : ''}
