@@ -43,15 +43,15 @@ export function calcularCuentas(grupo, movimientos) {
 export function conciliar(pagos, prestamos) {
   const par = {};
   const k = (x, y) => [x, y].sort().join('|');
-  const sumar = (de, a, monto, tipo) => {
+  const sumar = (de, a, monto, tipo, motivo = null) => {
     const key = k(de, a);
     const p = (par[key] ||= { x: [de, a].sort()[0], y: [de, a].sort()[1], neto: 0, cuentas: [], prestamos: [] });
     const signo = de === p.x ? 1 : -1; // positivo: x le paga a y
     p.neto += signo * monto;
-    p[tipo].push({ de, a, monto });
+    p[tipo].push({ de, a, monto, motivo });
   };
   for (const t of pagos) sumar(t.de.id, t.a.id, t.monto, 'cuentas');
-  for (const d of prestamos) sumar(d.deudor, d.acreedor, d.monto, 'prestamos');
+  for (const d of prestamos) sumar(d.deudor, d.acreedor, d.monto, 'prestamos', d.motivo);
   return Object.values(par).map((p) => ({
     ...p, de: p.neto >= 0 ? p.x : p.y, a: p.neto >= 0 ? p.y : p.x, monto: Math.abs(p.neto),
   }));
@@ -59,6 +59,7 @@ export function conciliar(pagos, prestamos) {
 
 export default function Cuentas({ grupo, movimientos, prestamos, yo, mesNombre, onCerrar }) {
   const [conPrestamos, setConPrestamos] = useState(false);
+  const [abierto, setAbierto] = useState(null);
   const { personas, pagos } = calcularCuentas(grupo, movimientos);
   const persona = (id) => grupo.miembros.find((m) => m.id === id) || { id, nombre: '—' };
   const nombre = (id) => (id === yo ? 'Tú' : persona(id).nombre);
@@ -67,20 +68,12 @@ export default function Cuentas({ grupo, movimientos, prestamos, yo, mesNombre, 
     ? conciliar(pagos, prestamos).filter((p) => p.monto >= 1)
     : pagos.map((t) => ({ de: t.de.id, a: t.a.id, monto: t.monto, cuentas: [], prestamos: [] }));
 
-  // "Por las cuentas Gadyr te tenía que pagar ₡7,325. En préstamos tú le debías ₡5,000 y Gadyr te debía ₡3,500."
-  const debia = (de, para, monto) => (de === yo ? `tú le debías ${colones(monto)} a ${persona(para).nombre}` : `${nombre(de)} ${para === yo ? 'te debía' : `le debía a ${persona(para).nombre}`} ${colones(monto)}`);
-  const explicar = (p) => {
-    const frases = [];
-    for (const c of p.cuentas) {
-      frases.push(`Por las cuentas ${c.de === yo ? `tú le tenías que pagar ${colones(c.monto)} a ${persona(c.a).nombre}` : `${nombre(c.de)} ${c.a === yo ? 'te tenía que pagar' : `le tenía que pagar a ${persona(c.a).nombre}`} ${colones(c.monto)}`}.`);
-    }
-    const porPar = {};
-    for (const d of p.prestamos) porPar[d.de + d.a] = { ...d, monto: (porPar[d.de + d.a]?.monto || 0) + d.monto };
-    const pres = Object.values(porPar).map((d) => debia(d.de, d.a, d.monto));
-    if (pres.length) frases.push(`En préstamos ${pres.join(' y ')}.`);
-    if (p.cuentas.length + Object.keys(porPar).length < 2) return null;
-    return frases.join(' ');
-  };
+  // Desglose de una transferencia final: cada parte suma (+) si va en la misma
+  // dirección del pago final, o resta (−) si va al revés.
+  const desglose = (x) => [
+    ...x.cuentas.map((c) => ({ ...c, txt: 'Cuentas del mes' })),
+    ...x.prestamos.map((d) => ({ ...d, txt: `Préstamo${d.motivo ? ' · ' + d.motivo : ''}` })),
+  ].map((l) => ({ ...l, signo: l.de === x.de ? 1 : -1 }));
 
   return (
     <Pantalla titulo={`Cuentas de ${mesNombre}`} subtitulo={`${colones(total)} gastados entre ${grupo.miembros.length}`} onCerrar={onCerrar}>
@@ -121,10 +114,12 @@ export default function Cuentas({ grupo, movimientos, prestamos, yo, mesNombre, 
         ) : (
           <ul className="transferencias">
             {finales.map((x) => {
-              const exp = conPrestamos ? explicar(x) : null;
+              const lineas = conPrestamos ? desglose(x) : [];
+              const clave = x.de + x.a;
+              const ver = abierto === clave && lineas.length > 0;
               return (
-                <li key={x.de + x.a}>
-                  <div className="transferencia">
+                <li key={clave}>
+                  <button className="transferencia" onClick={() => lineas.length && setAbierto(ver ? null : clave)} aria-expanded={ver} disabled={!lineas.length}>
                     <span className="tr-persona">
                       <span className="avatar avatar-debe">{persona(x.de).nombre.slice(0, 1)}</span>
                       <span className="pequeno">{nombre(x.de)}</span>
@@ -138,8 +133,25 @@ export default function Cuentas({ grupo, movimientos, prestamos, yo, mesNombre, 
                       <span className="avatar">{persona(x.a).nombre.slice(0, 1)}</span>
                       <span className="pequeno">{nombre(x.a)}</span>
                     </span>
-                  </div>
-                  {exp && <p className="pequeno muted tr-explica">{exp} {x.de === yo ? 'Pagas' : `${nombre(x.de)} paga`} solo la diferencia: <strong>{colones(x.monto)}</strong>.</p>}
+                  </button>
+                  {lineas.length > 0 && !ver && <p className="pequeno muted tr-ver">Toca para ver cómo sale</p>}
+                  {ver && (
+                    <ul className="tr-desglose">
+                      {lineas.map((l, i) => (
+                        <li key={i}>
+                          <span>
+                            <span className="pequeno muted">{l.txt}</span>
+                            <span className="pequeno">{nombre(l.de)} → {nombre(l.a)}</span>
+                          </span>
+                          <span className={'num ' + (l.signo > 0 ? 'baja' : 'sube')}>{l.signo > 0 ? '+' : '−'}{colones(l.monto)}</span>
+                        </li>
+                      ))}
+                      <li className="tr-total">
+                        <span><strong>{nombre(x.de)} → {nombre(x.a)}</strong></span>
+                        <span className="num"><strong>{colones(x.monto)}</strong></span>
+                      </li>
+                    </ul>
+                  )}
                 </li>
               );
             })}
