@@ -9,6 +9,7 @@ import Grupo from './components/Grupo.jsx';
 import HojaCategoria from './components/HojaCategoria.jsx';
 import IngresosMes from './components/IngresosMes.jsx';
 import NuevoGasto from './components/NuevoGasto.jsx';
+import Pantalla from './components/Pantalla.jsx';
 import PagosGuias from './components/PagosGuias.jsx';
 import Programados, { fechaCorta } from './components/Programados.jsx';
 import Prestamos, { NuevaDeuda, prestamosPendientes } from './components/Deudas.jsx';
@@ -606,58 +607,19 @@ export default function App() {
         );
       })()}
 
-      {!grupo && deben.length > 0 && (
-        <section className="tarjeta categorias deben">
-          <h2 className="tit-icono"><HandCoins size={18} strokeWidth={2} color="var(--musgo)" /> Te deben {colones(deben.reduce((s, p) => s + p.total, 0))}</h2>
-          <ul className="deben-lista">
-            {deben.map((p) => {
-              const abierto = abiertoDeben === p.persona;
-              return (
-                <li key={p.persona}>
-                  <button className="deben-persona" onClick={() => setAbiertoDeben(abierto ? null : p.persona)} aria-expanded={abierto}>
-                    <span className="avatar">{p.persona.slice(0, 1).toUpperCase()}</span>
-                    <span>
-                      <strong>{p.persona}</strong>
-                      <span className="pequeno muted">{p.items.length} gasto{p.items.length === 1 ? '' : 's'} · toca para ver</span>
-                    </span>
-                    <span className="num">{colones(p.total)}</span>
-                  </button>
-                  {abierto && (
-                    <>
-                      <ul className="deben-items">
-                        {p.items.map((k) => (
-                          <li key={k.id} className="deben-item">
-                            <span>{k.grupo && <Star className="estrella-txt" size={11} strokeWidth={0} fill="#D9B24C" aria-label={k.grupo} />}{nombreComercio(k.comercio)} · <span className="muted">{etiquetaDia(k.fecha.slice(0, 10))}</span></span>
-                            <span className="num">{colones(k.monto)}</span>
-                            <button className="cobro-btn" onClick={() => pagaron([k], p.persona)} aria-label="Ya me pagó esto" title="Ya me pagó esto"><Check size={15} strokeWidth={2.6} /></button>
-                          </li>
-                        ))}
-                      </ul>
-                      <button className="btn-sec btn-ancho" onClick={() => { setAbiertoDeben(null); pagaron(p.items, p.persona); }}>
-                        <Check size={17} strokeWidth={2.4} /> {p.persona} ya me pagó todo
-                      </button>
-                    </>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        </section>
-      )}
-
-      {!grupo && prestamos.debo.length > 0 && (
-        <section className="tarjeta categorias deben">
-          <h2 className="tit-icono"><HandCoins size={18} strokeWidth={2} color="#D9B24C" /> Debes {colones(prestamos.debo.reduce((s, k) => s + k.monto, 0))}</h2>
-          <ul className="deben-items debes">
-            {prestamos.debo.map((k) => (
-              <li key={k.id} className="deben-item">
-                <span><Star className="estrella-txt" size={11} strokeWidth={0} fill="#D9B24C" aria-label={k.grupo} />A {k.persona} · {k.comercio}</span>
-                <span className="num">{colones(k.monto)}</span>
-                <button className="cobro-btn" onClick={() => pagaron([k], k.persona, true)} aria-label="Ya le pagué" title="Ya le pagué"><Check size={15} strokeWidth={2.6} /></button>
-              </li>
-            ))}
-          </ul>
-        </section>
+      {!grupo && (deben.length > 0 || prestamos.debo.length > 0) && (
+        <div className="accesos">
+          <button className="acceso tarjeta" onClick={() => setPanel('te-deben')}>
+            <HandCoins size={20} strokeWidth={2} color="#8FB573" />
+            <strong>Te deben</strong>
+            <span className="pequeno muted">{deben.length ? colones(deben.reduce((s, p) => s + p.total, 0)) : 'Nadie'}</span>
+          </button>
+          <button className="acceso tarjeta" onClick={() => setPanel('debes')}>
+            <HandCoins size={20} strokeWidth={2} color={prestamos.debo.length ? '#D9B24C' : '#8FB573'} />
+            <strong>Debes</strong>
+            <span className="pequeno muted">{prestamos.debo.length ? colones(prestamos.debo.reduce((s, k) => s + k.monto, 0)) : 'Nada'}</span>
+          </button>
+        </div>
       )}
 
       {grupo?.pagosGuias && grupo.guiasPendientes > 0 && (
@@ -923,6 +885,79 @@ export default function App() {
           </section>
         </div>
       )}
+      {panel === 'te-deben' && (
+        <Pantalla titulo="Te deben" subtitulo={deben.length ? colones(deben.reduce((s, p) => s + p.total, 0)) + ' en total' : 'Nadie te debe nada'} onCerrar={() => setPanel(null)}>
+          {deben.length === 0 ? <p className="muted">Nadie te debe nada.</p> : (
+          <section className="tarjeta categorias deben">
+            <ul className="deben-lista">
+              {deben.map((p) => {
+                const abierto = abiertoDeben === p.persona;
+                return (
+                  <li key={p.persona}>
+                    <button className="deben-persona" onClick={() => setAbiertoDeben(abierto ? null : p.persona)} aria-expanded={abierto}>
+                      <span className="avatar">{p.persona.slice(0, 1).toUpperCase()}</span>
+                      <span>
+                        <strong>{p.persona}</strong>
+                        <span className="pequeno muted">{p.items.length} gasto{p.items.length === 1 ? '' : 's'} · toca para ver</span>
+                      </span>
+                      <span className="num">{colones(p.total)}</span>
+                    </button>
+                    {abierto && (
+                      <>
+                        <ul className="deben-items">
+                          {p.items.map((k) => (
+                            <li key={k.id} className="deben-item">
+                              <span>{k.grupo && <Star className="estrella-txt" size={11} strokeWidth={0} fill="#D9B24C" aria-label={k.grupo} />}{nombreComercio(k.comercio)} · <span className="muted">{etiquetaDia(k.fecha.slice(0, 10))}</span></span>
+                              <span className="num">{colones(k.monto)}</span>
+                              <button className="cobro-btn" onClick={() => pagaron([k], p.persona)} aria-label="Ya me pagó esto" title="Ya me pagó esto"><Check size={15} strokeWidth={2.6} /></button>
+                            </li>
+                          ))}
+                        </ul>
+                        <button className="btn-sec btn-ancho" onClick={() => { setAbiertoDeben(null); pagaron(p.items, p.persona); }}>
+                          <Check size={17} strokeWidth={2.4} /> {p.persona} ya me pagó todo
+                        </button>
+                      </>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+          )}
+        </Pantalla>
+      )}
+      {panel === 'debes' && (() => {
+        const porPersona = {};
+        for (const k of prestamos.debo) (porPersona[k.persona] ||= { persona: k.persona, total: 0, items: [] }, porPersona[k.persona].total += k.monto, porPersona[k.persona].items.push(k));
+        const lista = Object.values(porPersona).sort((x, y) => y.total - x.total);
+        return (
+          <Pantalla titulo="Debes" subtitulo={lista.length ? colones(prestamos.debo.reduce((s, k) => s + k.monto, 0)) + ' en total' : 'No le debes nada a nadie'} onCerrar={() => setPanel(null)}>
+            {lista.length === 0 ? <p className="muted">No le debes nada a nadie.</p> : lista.map((p) => (
+              <section key={p.persona} className="tarjeta categorias deben">
+                <p className="deuda-tit">
+                  <span className="avatar avatar-debe">{p.persona.slice(0, 1).toUpperCase()}</span>
+                  <span className="deuda-frase">Le debes a {p.persona}</span>
+                  <span className="num">{colones(p.total)}</span>
+                </p>
+                <ul className="deben-items">
+                  {p.items.map((k) => (
+                    <li key={k.id} className="deben-item">
+                      <span>{k.grupo && <Star className="estrella-txt" size={11} strokeWidth={0} fill="#D9B24C" aria-label={k.grupo} />}{k.comercio} · <span className="muted">{etiquetaDia(k.fecha.slice(0, 10))}</span></span>
+                      <span className="num">{colones(k.monto)}</span>
+                      <button className="cobro-btn" onClick={() => pagaron([k], k.persona, true)} aria-label="Ya le pagué" title="Ya le pagué"><Check size={15} strokeWidth={2.6} /></button>
+                    </li>
+                  ))}
+                </ul>
+                {p.items.length > 1 && (
+                  <button className="btn-sec btn-ancho" onClick={() => pagaron(p.items, p.persona, true)}>
+                    <Check size={17} strokeWidth={2.4} /> Ya le pagué todo a {p.persona}
+                  </button>
+                )}
+              </section>
+            ))}
+          </Pantalla>
+        );
+      })()}
       {panel === 'prestamos' && grupo?.liquidacion && (
         <Prestamos grupo={grupo} yo={yo} onDatos={aplicar} avisar={mostrarAviso} onNueva={() => setPanel('deuda')} onCerrar={() => setPanel(null)} />
       )}

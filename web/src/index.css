@@ -580,3 +580,4 @@ input, select, textarea { font-size: max(16px, 1em); }
 .badge-wrap { position: relative; flex: none; display: inline-grid; }
 .badge-estrella { position: absolute; top: -5px; right: -5px; filter: drop-shadow(0 0 2px var(--superficie)); }
 .estrella-txt { margin-right: 5px; vertical-align: -1px; }
+.pantalla .deben-lista { margin-top: 0; }
