@@ -62,7 +62,6 @@ export default function Cuentas({ grupo, movimientos, prestamos, yo, mesNombre, 
   const { personas, pagos } = calcularCuentas(grupo, movimientos);
   const persona = (id) => grupo.miembros.find((m) => m.id === id) || { id, nombre: '—' };
   const nombre = (id) => (id === yo ? 'Tú' : persona(id).nombre);
-  const a = (id) => (id === yo ? 'ti' : persona(id).nombre);
   const total = movimientos.reduce((s, g) => s + (g.caja ? 0 : g.monto), 0);
   const finales = conPrestamos
     ? conciliar(pagos, prestamos).filter((p) => p.monto >= 1)
@@ -83,15 +82,19 @@ export default function Cuentas({ grupo, movimientos, prestamos, yo, mesNombre, 
     };
   });
 
+  // "Por las cuentas Gadyr te tenía que pagar ₡7,325. En préstamos tú le debías ₡5,000 y Gadyr te debía ₡3,500."
+  const debia = (de, para, monto) => (de === yo ? `tú le debías ${colones(monto)} a ${persona(para).nombre}` : `${nombre(de)} ${para === yo ? 'te debía' : `le debía a ${persona(para).nombre}`} ${colones(monto)}`);
   const explicar = (p) => {
-    const partes = [];
-    for (const c of p.cuentas) partes.push(`por las cuentas ${c.de === yo ? 'tú le tenías que pagar' : `${nombre(c.de)} le tenía que pagar`} ${colones(c.monto)} a ${a(c.a)}`);
+    const frases = [];
+    for (const c of p.cuentas) {
+      frases.push(`Por las cuentas ${c.de === yo ? `tú le tenías que pagar ${colones(c.monto)} a ${persona(c.a).nombre}` : `${nombre(c.de)} ${c.a === yo ? 'te tenía que pagar' : `le tenía que pagar a ${persona(c.a).nombre}`} ${colones(c.monto)}`}.`);
+    }
     const porPar = {};
     for (const d of p.prestamos) porPar[d.de + d.a] = { ...d, monto: (porPar[d.de + d.a]?.monto || 0) + d.monto };
-    for (const d of Object.values(porPar)) partes.push(`${d.de === yo ? 'tú le debías' : `${nombre(d.de)} le debía`} ${colones(d.monto)} a ${a(d.a)} en préstamos`);
-    if (partes.length < 2) return null;
-    const txt = partes.join(', pero ');
-    return txt.charAt(0).toUpperCase() + txt.slice(1) + '.';
+    const pres = Object.values(porPar).map((d) => debia(d.de, d.a, d.monto));
+    if (pres.length) frases.push(`En préstamos ${pres.join(' y ')}.`);
+    if (p.cuentas.length + Object.keys(porPar).length < 2) return null;
+    return frases.join(' ');
   };
 
   return (
@@ -151,7 +154,7 @@ export default function Cuentas({ grupo, movimientos, prestamos, yo, mesNombre, 
                       <span className="pequeno">{nombre(x.a)}</span>
                     </span>
                   </div>
-                  {exp && <p className="pequeno muted tr-explica">{exp} {x.de === yo ? 'Pagas' : `${nombre(x.de)} paga`} solo la diferencia.</p>}
+                  {exp && <p className="pequeno muted tr-explica">{exp} {x.de === yo ? 'Pagas' : `${nombre(x.de)} paga`} solo la diferencia: <strong>{colones(x.monto)}</strong>.</p>}
                 </li>
               );
             })}
