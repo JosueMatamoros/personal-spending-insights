@@ -577,3 +577,6 @@ input, select, textarea { font-size: max(16px, 1em); }
   background: color-mix(in srgb, var(--c, var(--musgo)) 16%, transparent);
 }
 .debes { margin: 8px 0 0; }
+.badge-wrap { position: relative; flex: none; display: inline-grid; }
+.badge-estrella { position: absolute; top: -5px; right: -5px; filter: drop-shadow(0 0 2px var(--superficie)); }
+.estrella-txt { margin-right: 5px; vertical-align: -1px; }

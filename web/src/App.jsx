@@ -13,7 +13,7 @@ import PagosGuias from './components/PagosGuias.jsx';
 import Programados, { fechaCorta } from './components/Programados.jsx';
 import Prestamos, { NuevaDeuda, prestamosPendientes } from './components/Deudas.jsx';
 import Cuentas, { calcularCuentas } from './components/Cuentas.jsx';
-import { ArrowLeftRight, CalendarClock, Check, ChevronLeft, ShoppingBasket, ChevronRight, CircleDashed, Compass, HandCoins, Landmark, MapPin, Plus, RefreshCw, Scale, ScanFace, Settings, Sprout, UserRound } from 'lucide-react';
+import { ArrowLeftRight, CalendarClock, Check, ChevronLeft, ShoppingBasket, ChevronRight, CircleDashed, Compass, HandCoins, Landmark, MapPin, Plus, RefreshCw, Scale, ScanFace, Settings, Sprout, Star, UserRound } from 'lucide-react';
 import { POR_CLASIFICAR, ZONAS, cat, categorias, idDe, llevaZona, miParte, normalizarCategoria, setCategorias, ubicacionActual } from './lib/categorias.js';
 import { iconoPorNombre } from './lib/iconos.js';
 import { partesDeGrupos, prestamosMios } from './lib/grupos.js';
@@ -599,7 +599,7 @@ export default function App() {
             </button>
             <button className="acceso tarjeta" onClick={() => setPanel('cuentas')}>
               <Scale size={20} strokeWidth={2} color="#8FB573" />
-              <strong>Cuentas de {nombreMes(mes, false).toLowerCase()}</strong>
+              <strong>Cuentas</strong>
               <span className="pequeno muted">{conmigo ? (conmigo.de.id === yo ? `Pagas ${colones(conmigo.monto)}` : `Te pagan ${colones(conmigo.monto)}`) : 'Parejos'}</span>
             </button>
           </div>
@@ -627,7 +627,7 @@ export default function App() {
                       <ul className="deben-items">
                         {p.items.map((k) => (
                           <li key={k.id} className="deben-item">
-                            <span>{k.grupo && <span className="chip-grupo" style={{ '--c': k.grupoColor }}>{k.grupo}</span>}{nombreComercio(k.comercio)} · <span className="muted">{etiquetaDia(k.fecha.slice(0, 10))}</span></span>
+                            <span>{k.grupo && <Star className="estrella-txt" size={11} strokeWidth={0} fill="#D9B24C" aria-label={k.grupo} />}{nombreComercio(k.comercio)} · <span className="muted">{etiquetaDia(k.fecha.slice(0, 10))}</span></span>
                             <span className="num">{colones(k.monto)}</span>
                             <button className="cobro-btn" onClick={() => pagaron([k], p.persona)} aria-label="Ya me pagó esto" title="Ya me pagó esto"><Check size={15} strokeWidth={2.6} /></button>
                           </li>
@@ -651,7 +651,7 @@ export default function App() {
           <ul className="deben-items debes">
             {prestamos.debo.map((k) => (
               <li key={k.id} className="deben-item">
-                <span><span className="chip-grupo" style={{ '--c': k.grupoColor }}>{k.grupo}</span>A {k.persona} · {k.comercio}</span>
+                <span><Star className="estrella-txt" size={11} strokeWidth={0} fill="#D9B24C" aria-label={k.grupo} />A {k.persona} · {k.comercio}</span>
                 <span className="num">{colones(k.monto)}</span>
                 <button className="cobro-btn" onClick={() => pagaron([k], k.persona, true)} aria-label="Ya le pagué" title="Ya le pagué"><Check size={15} strokeWidth={2.6} /></button>
               </li>
@@ -824,9 +824,12 @@ export default function App() {
                   {reporte.proximos.map((g) => (
                     <li key={g.id}>
                       <button className="mov" onClick={() => abrirMov(g)}>
-                        <Badge categoria={g.categoria} />
+                        <span className="badge-wrap">
+                          <Badge categoria={g.categoria} />
+                          {g.deGrupo && <Star className="badge-estrella" size={13} strokeWidth={0} fill="#D9B24C" aria-label={g.deGrupo.nombre} />}
+                        </span>
                         <span className="mov-txt">
-                          <span className="mov-nombre">{g.deGrupo && <span className="chip-grupo" style={{ '--c': g.deGrupo.color }}>{g.deGrupo.nombre}</span>}{nombreComercio(g.comercio)}</span>
+                          <span className="mov-nombre">{nombreComercio(g.comercio)}</span>
                           <span className="pequeno muted">
                             {grupo ? (g.usuarioId === yo && !g.caja ? 'Tú' : g.quien) + ' · ' : ''}
                             {etiquetaDia(g.fecha.slice(0, 10))} · {hora(g.fecha)}
@@ -846,18 +849,27 @@ export default function App() {
                   {d.items.map((g) => (
                     <li key={g.id}>
                       <button className="mov" onClick={() => abrirMov(g)}>
-                        <Badge categoria={g.categoria} />
+                        <span className="badge-wrap">
+                          <Badge categoria={g.categoria} />
+                          {g.deGrupo && <Star className="badge-estrella" size={13} strokeWidth={0} fill="#D9B24C" aria-label={g.deGrupo.nombre} />}
+                        </span>
                         <span className="mov-txt">
-                          <span className="mov-nombre">{g.deGrupo && <span className="chip-grupo" style={{ '--c': g.deGrupo.color }}>{g.deGrupo.nombre}</span>}{nombreComercio(g.comercio)}</span>
+                          <span className="mov-nombre">{nombreComercio(g.comercio)}</span>
+                          {g.deGrupo ? (
+                            <>
+                              <span className="pequeno muted">Tu parte: {g.pct}% de {colones(g.montoTotal)}</span>
+                              <span className="pequeno muted">Pagó {g.usuarioId === yo ? 'tú' : g.quien} · {hora(g.fecha)}</span>
+                            </>
+                          ) : (
                           <span className="pequeno muted">
                             {grupo ? (g.usuarioId === yo && !g.caja ? 'Tú' : g.quien) + ' · ' : ''}
-                            {g.deGrupo ? `Tu parte: ${g.pct}% de ${colones(g.montoTotal)} · pagó ${g.usuarioId === yo ? 'tú' : g.quien} · ` : ''}
                             {g.banco ? `${g.banco}${g.tipo === 'SINPE' ? ' · SINPE' : ''} · ` : ''}
                             {hora(g.fecha)}
                             {!grupo && g.zona && llevaZona(g.categoria) ? ` · ${ZONAS.find((z) => z.id === g.zona)?.nombre}` : ''}
                             {g.categoria === POR_CLASIFICAR ? ' · toca para clasificar' : ''}
                             {g.cobros?.length > 0 && <span className="mov-deben"> · de {colones(g.monto)}</span>}
                           </span>
+                          )}
                         </span>
                         <span className="num mov-monto">{colones(g.parte)}</span>
                       </button>
