@@ -17,10 +17,10 @@ import Cuentas, { calcularCuentas } from './components/Cuentas.jsx';
 import { ArrowLeftRight, CalendarClock, Check, ChevronLeft, ShoppingBasket, ChevronRight, CircleDashed, Compass, HandCoins, Landmark, MapPin, Plus, RefreshCw, Scale, ScanFace, Settings, Sprout, Star, UserRound } from 'lucide-react';
 import { POR_CLASIFICAR, ZONAS, cat, categorias, idDe, llevaZona, miParte, normalizarCategoria, setCategorias, ubicacionActual } from './lib/categorias.js';
 import { iconoPorNombre } from './lib/iconos.js';
-import { partesDeGrupos, prestamosMios } from './lib/grupos.js';
+import { agregarDeudaLocal, conCobros, conDeuda, partesDeGrupos, prestamosMios } from './lib/grupos.js';
 import {
   SesionVencida, agregarCobro, anotarDeuda, pagarDeuda, borrarCobro, cambiarZona, marcarCobros, borrarCategoria, borrarSesion, cambiarCategoria, cerrarSesion, crearCategoria, crearGasto, crearGrupo,
-  editarCategoria, editarGasto, editarGrupo, eliminarGasto, guardarCache, leerCache, leerSesion, moverGasto, obtenerDatos, restaurarGasto, sincronizar,
+  editarCategoria, editarGasto, editarGrupo, eliminarGasto, guardarCache, leerCache, leerSesion, moverGasto, suscribirCarga, obtenerDatos, restaurarGasto, sincronizar,
 } from './lib/api.js';
 import { K_PREGUNTADO, activarFaceId, esAndroid, faceIdActivo, faceIdDisponible } from './lib/faceid.js';
 import { claveMes, colones, nombreComercio, diaDelMes, etiquetaDia, hora, mesDeFecha, moverMes, nombreMes } from './lib/formato.js';
@@ -62,6 +62,8 @@ export default function App() {
     ubicacionRef.current = panel === 'nuevo' ? ubicacionActual(8000) : null;
   }, [panel]);
   const [cargando, setCargando] = useState(false);
+  const [accionesEnCurso, setAccionesEnCurso] = useState(0);
+  useEffect(() => suscribirCarga(setAccionesEnCurso), []);
   const [aviso, setAviso] = useState(null);
   const conectado = Boolean(sesion);
   const yo = datos.usuario?.id || sesion?.usuario?.id;
@@ -135,6 +137,13 @@ export default function App() {
       const fix = (movs) => (movs || []).map((m) => (m.id === id ? { ...m, ...cambios } : m));
       return { ...d, personal: { ...d.personal, movimientos: fix(d.personal?.movimientos) }, grupos: d.grupos.map((g) => ({ ...g, movimientos: fix(g.movimientos) })) };
     });
+    return () => antes && setDatos(antes);
+  }
+
+  /** Cambio local inmediato sobre todos los datos; devuelve cómo deshacerlo. */
+  function actualizar(fn) {
+    let antes = null;
+    setDatos((d) => { antes = d; return fn(d); });
     return () => antes && setDatos(antes);
   }
 
@@ -320,9 +329,22 @@ export default function App() {
     for (const k of items.filter((x) => x.deuda)) d = await pagarDeuda(k.id, pagado);
     return d;
   }
+  // Se ve al toque; el servidor confirma después (si falla, vuelve a como estaba).
+  function marcarLocal(items, pagado) {
+    return actualizar((d) => {
+      let x = conCobros(d, items.filter((k) => !k.deuda).map((k) => k.id), pagado);
+      for (const k of items.filter((i) => i.deuda)) x = conDeuda(x, k.id, { pagadoEn: pagado ? new Date().toISOString().slice(0, 19) : null });
+      return x;
+    });
+  }
   async function pagaron(items, quien, debo = false) {
+    const deshacer = marcarLocal(items, true);
+    mostrarAviso(debo ? `Le pagaste a ${quien}` : `${quien} ya te pagó`, 'ok', {
+      texto: 'Deshacer',
+      fn: async () => { setAviso(null); const vuelve = marcarLocal(items, false); if (!(await hacer(() => marcarItems(items, false)))) vuelve(); },
+    });
     const d = await hacer(() => marcarItems(items, true), { error: 'No se pudo marcar' });
-    if (d) mostrarAviso(debo ? `Le pagaste a ${quien}` : `${quien} ya te pagó`, 'ok', { texto: 'Deshacer', fn: async () => { setAviso(null); await hacer(() => marcarItems(items, false)); } });
+    if (!d) deshacer();
   }
 
   async function mover(g, grupoId) {
@@ -959,17 +981,24 @@ export default function App() {
         );
       })()}
       {panel === 'prestamos' && grupo?.liquidacion && (
-        <Prestamos grupo={grupo} yo={yo} onDatos={aplicar} avisar={mostrarAviso} onNueva={() => setPanel('deuda')} onCerrar={() => setPanel(null)} />
+        <Prestamos grupo={grupo} yo={yo} onDatos={aplicar} avisar={mostrarAviso} actualizar={actualizar} onNueva={() => setPanel('deuda')} onCerrar={() => setPanel(null)} />
       )}
       {panel === 'cuentas' && grupo?.liquidacion && (
         <Cuentas grupo={grupo} movimientos={reporte.delMesTodos} prestamos={prestamosPendientes(grupo)} yo={yo} mesNombre={nombreMes(mes, false).toLowerCase()} onCerrar={() => setPanel(null)} />
       )}
       {panel === 'deuda' && grupo?.liquidacion && (
         <NuevaDeuda grupo={grupo} yo={yo} onCerrar={() => setPanel(null)}
-          onGuardar={async (d) => { aplicar(await anotarDeuda(grupo.id, d)); setPanel(null); mostrarAviso('Préstamo anotado'); }} />
+          onGuardar={async (d) => {
+            // Aparece al toque; el servidor confirma después.
+            const tmp = { id: 'tmp-' + Date.now(), ...d, motivo: d.motivo, creadoPor: yo, creado: new Date().toISOString().slice(0, 19), pagadoEn: null };
+            const deshacer = actualizar((x) => agregarDeudaLocal(x, grupo.id, tmp));
+            setPanel(null);
+            mostrarAviso('Préstamo anotado');
+            if (!(await hacer(() => anotarDeuda(grupo.id, d), { error: 'No se pudo anotar el préstamo' }))) deshacer();
+          }} />
       )}
       {panel === 'pagos' && grupo?.programados?.length > 0 && (
-        <Programados grupo={grupo} yo={yo} onDatos={(d) => { aplicar(d); mostrarAviso('Listo'); }} onCerrar={() => setPanel(null)} />
+        <Programados grupo={grupo} yo={yo} onDatos={aplicar} actualizar={actualizar} avisar={mostrarAviso} onCerrar={() => setPanel(null)} />
       )}
       {panel === 'guias' && grupo?.pagosGuias && (
         <PagosGuias grupo={grupo} yo={yo} onDatos={aplicar} onCerrar={() => setPanel(null)} />
@@ -1012,6 +1041,7 @@ export default function App() {
           </section>
         </div>
       )}
+      {accionesEnCurso > 0 && <div className="carga" role="progressbar" aria-label="Guardando" />}
       {aviso && (
         <div key={aviso.id} className={'aviso ' + aviso.tipo} role="status">
           <span>{aviso.texto}</span>

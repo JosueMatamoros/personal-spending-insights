@@ -57,3 +57,20 @@ export function prestamosMios(datos, yo) {
   }
   return { meDeben, debo };
 }
+
+/** Cambia (o borra con null) una deuda en los datos locales. */
+export const conDeuda = (d, id, cambios) => ({
+  ...d,
+  grupos: d.grupos.map((g) => (g.deudas ? { ...g, deudas: cambios === null ? g.deudas.filter((x) => x.id !== id) : g.deudas.map((x) => (x.id === id ? { ...x, ...cambios } : x)) } : g)),
+});
+export const agregarDeudaLocal = (d, grupoId, deuda) => ({
+  ...d, grupos: d.grupos.map((g) => (g.id === grupoId ? { ...g, deudas: [deuda, ...(g.deudas || [])] } : g)),
+});
+export const conProgramado = (d, grupoId, id, cambios) => ({
+  ...d, grupos: d.grupos.map((g) => (g.id === grupoId ? { ...g, programados: (g.programados || []).map((p) => (p.id === id ? { ...p, ...cambios } : p)) } : g)),
+});
+/** Marca cobros personales como pagados (o no) en los datos locales. */
+export const conCobros = (d, ids, pagado) => ({
+  ...d,
+  personal: { ...d.personal, movimientos: d.personal.movimientos.map((m) => (m.cobros?.some((k) => ids.includes(k.id)) ? { ...m, cobros: m.cobros.map((k) => (ids.includes(k.id) ? { ...k, pagado } : k)) } : m)) },
+});

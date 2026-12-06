@@ -3,6 +3,7 @@ import { Check, ChevronDown, Copy, Pencil, X } from 'lucide-react';
 import { iconoPorNombre } from '../lib/iconos.js';
 import { colones, escribirMonto, etiquetaDia, leerMonto } from '../lib/formato.js';
 import { editarProgramado, pagarProgramado } from '../lib/api.js';
+import { conProgramado } from '../lib/grupos.js';
 
 /** "vence en 3 días", "vence hoy", "venció hace 2 días"… */
 export function cuandoVence(p) {
@@ -27,7 +28,7 @@ export function fechaCorta(p) {
 }
 
 /** Pagos del mes del grupo: servicios (monto variable) y fijos (alquiler). */
-export default function Programados({ grupo, yo, onDatos, onCerrar }) {
+export default function Programados({ grupo, yo, onDatos, onCerrar, actualizar, avisar }) {
   // Solo lo que falta pagar: lo pagado ya está en los gastos del mes.
   const lista = (grupo.programados || []).filter((p) => !p.pagado);
   const [abierto, setAbierto] = useState(() => lista.find((p) => !p.pagado && p.diasFalta !== null && p.diasFalta <= 3)?.id || null);
@@ -53,7 +54,7 @@ export default function Programados({ grupo, yo, onDatos, onCerrar }) {
         <ul className="guias-lista">
           {lista.map((p) => (
             <Programado key={p.id} p={p} grupo={grupo} yo={yo} abierto={abierto === p.id}
-              onAbrir={() => setAbierto(abierto === p.id ? null : p.id)} onDatos={onDatos} />
+              onAbrir={() => setAbierto(abierto === p.id ? null : p.id)} onDatos={onDatos} actualizar={actualizar} avisar={avisar} />
           ))}
         </ul>
       </section>
@@ -61,7 +62,7 @@ export default function Programados({ grupo, yo, onDatos, onCerrar }) {
   );
 }
 
-function Programado({ p, grupo, yo, abierto, onAbrir, onDatos }) {
+function Programado({ p, grupo, yo, abierto, onAbrir, onDatos, actualizar, avisar }) {
   const I = iconoPorNombre(p.icono);
   const [monto, setMonto] = useState(p.tipo === 'fijo' && p.monto ? escribirMonto(String(p.monto)) : '');
   const [quien, setQuien] = useState(yo);
@@ -78,8 +79,11 @@ function Programado({ p, grupo, yo, abierto, onAbrir, onDatos }) {
   async function pagar() {
     const n = leerMonto(monto);
     if (!n) return setError('Escribe el monto');
-    setGuardando(true); setError('');
-    try { onDatos(await pagarProgramado(grupo.id, p.id, { monto: n, pagadoPor: quien })); } catch (e) { setError(e.message); } finally { setGuardando(false); }
+    // Desaparece de la lista al toque; si el servidor falla, vuelve.
+    const nombre = grupo.miembros.find((m) => m.id === quien)?.nombre;
+    const deshacer = actualizar((x) => conProgramado(x, grupo.id, p.id, { pagado: { monto: n, usuarioId: quien, quien: nombre } }));
+    avisar(`${p.titulo} pagado`);
+    try { onDatos(await pagarProgramado(grupo.id, p.id, { monto: n, pagadoPor: quien })); } catch (e) { deshacer(); avisar(`No se pudo marcar: ${e.message}`, 'error'); }
   }
 
   async function guardar() {

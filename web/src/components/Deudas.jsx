@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Check, HandCoins, Plus, RotateCcw, Trash2, X } from 'lucide-react';
 import Pantalla from './Pantalla.jsx';
+import { conDeuda } from '../lib/grupos.js';
 import { colones, escribirMonto, etiquetaDia, leerMonto } from '../lib/formato.js';
 import { borrarDeuda, pagarDeuda } from '../lib/api.js';
 
@@ -8,7 +9,7 @@ import { borrarDeuda, pagarDeuda } from '../lib/api.js';
 export const prestamosPendientes = (grupo) => (grupo.deudas || []).filter((d) => !d.pagadoEn);
 
 /** Pantalla completa de préstamos entre los del grupo ("Gadyr me debe ₡5,000"): se pagan cuando sea. */
-export default function Prestamos({ grupo, yo, onDatos, avisar, onNueva, onCerrar }) {
+export default function Prestamos({ grupo, yo, onDatos, avisar, onNueva, onCerrar, actualizar }) {
   const nombreDe = (id) => (id === yo ? 'Tú' : grupo.miembros.find((m) => m.id === id)?.nombre || '—');
   const a = (id) => (id === yo ? 'ti' : nombreDe(id));
   const deudas = grupo.deudas || [];
@@ -25,14 +26,16 @@ export default function Prestamos({ grupo, yo, onDatos, avisar, onNueva, onCerra
   const lista = Object.values(parejas).sort((x, y) => (y.deudor === yo || y.acreedor === yo) - (x.deudor === yo || x.acreedor === yo) || y.total - x.total);
   const frase = (p) => (p.deudor === yo ? `Le debes a ${a(p.acreedor)}` : `${nombreDe(p.deudor)} le debe a ${a(p.acreedor)}`);
 
+  // Se ve al toque; si el servidor falla, vuelve a como estaba.
   async function pagar(d, pagado = true) {
-    try {
-      onDatos(await pagarDeuda(d.id, pagado));
-      if (pagado) avisar(`Pagado: ${colones(d.monto)}`, 'ok', { texto: 'Deshacer', fn: () => pagar(d, false) });
-    } catch (e) { avisar(e.message, 'error'); }
+    const deshacer = actualizar((x) => conDeuda(x, d.id, { pagadoEn: pagado ? new Date().toISOString().slice(0, 19) : null }));
+    if (pagado) avisar(`Pagado: ${colones(d.monto)}`, 'ok', { texto: 'Deshacer', fn: () => pagar(d, false) });
+    try { onDatos(await pagarDeuda(d.id, pagado)); } catch (e) { deshacer(); avisar(e.message, 'error'); }
   }
   async function borrar(d) {
-    try { onDatos(await borrarDeuda(d.id)); avisar('Préstamo borrado'); } catch (e) { avisar(e.message, 'error'); }
+    const deshacer = actualizar((x) => conDeuda(x, d.id, null));
+    avisar('Préstamo borrado');
+    try { onDatos(await borrarDeuda(d.id)); } catch (e) { deshacer(); avisar(e.message, 'error'); }
   }
 
   return (

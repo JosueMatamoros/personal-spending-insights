@@ -32,7 +32,19 @@ export const guardarCache = (datos) => { if (!esDemo()) escribir(K_CACHE, datos)
 
 export class SesionVencida extends Error {}
 
+// Acciones en curso (para la barrita de carga). Las lecturas en segundo plano no cuentan.
+let enCurso = 0;
+const oyentes = new Set();
+export function suscribirCarga(fn) { oyentes.add(fn); return () => oyentes.delete(fn); }
+const avisarCarga = () => oyentes.forEach((fn) => fn(enCurso));
+
 async function llamar(metodo, ruta, cuerpo) {
+  if (metodo === 'GET') return llamarSinCarga(metodo, ruta, cuerpo);
+  enCurso++; avisarCarga();
+  try { return await llamarSinCarga(metodo, ruta, cuerpo); } finally { enCurso--; avisarCarga(); }
+}
+
+async function llamarSinCarga(metodo, ruta, cuerpo) {
   const s = leerSesion();
   if (s?.demo || esDemo()) return demo(metodo, ruta, cuerpo);
   if (!API_URL) throw new Error('Falta configurar la dirección del servidor.');
