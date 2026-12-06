@@ -18,6 +18,25 @@ registerSW({
   },
 });
 
+// Mientras haya un panel inferior (.velo) abierto, el contenido de atrás no
+// se mueve. En iPhone overflow:hidden no alcanza: se fija el body y se
+// devuelve a la misma posición al cerrar.
+let scrollGuardado = null;
+function bloquearFondo() {
+  const abierto = Boolean(document.querySelector('.velo'));
+  const b = document.body;
+  if (abierto && scrollGuardado === null) {
+    scrollGuardado = window.scrollY;
+    Object.assign(b.style, { position: 'fixed', top: `-${scrollGuardado}px`, left: '0', right: '0', width: '100%' });
+  } else if (!abierto && scrollGuardado !== null) {
+    const y = scrollGuardado;
+    scrollGuardado = null;
+    Object.assign(b.style, { position: '', top: '', left: '', right: '', width: '' });
+    window.scrollTo(0, y);
+  }
+}
+new MutationObserver(bloquearFondo).observe(document.getElementById('root'), { childList: true, subtree: true });
+
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
     <App />

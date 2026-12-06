@@ -37,8 +37,11 @@ export default function HojaCategoria({ gasto, yo, grupos = [], enGrupo, miembro
 
   return (
     <div className="velo" onClick={onCerrar}>
-      <section className="hoja" role="dialog" aria-label="Cambiar categoría" onClick={(e) => e.stopPropagation()}>
+      <section className="hoja con-x" role="dialog" aria-label="Cambiar categoría" onClick={(e) => e.stopPropagation()}>
         <div className="hoja-asa" />
+        <button className="icono hoja-x" onClick={onCerrar} aria-label="Cerrar" title="Cerrar">
+          <X size={20} strokeWidth={2.2} />
+        </button>
         {editando ? (
           <EditarGasto gasto={gasto} onGuardar={async (c) => { await onEditar(gasto, c); setEditando(false); }} onCancelar={() => setEditando(false)} />
         ) : (

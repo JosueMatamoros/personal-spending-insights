@@ -139,11 +139,13 @@ h2 { font-size: 0.95rem; font-weight: 700; letter-spacing: -0.005em; }
   display: flex; align-items: flex-end; justify-content: center; animation: aparecer 0.2s ease;
 }
 .hoja {
-  width: 100%; max-width: 520px; max-height: 88dvh; overflow: auto;
+  position: relative; width: 100%; max-width: 520px; max-height: 88dvh; overflow: auto; overscroll-behavior: contain;
   background: var(--superficie); border: 1px solid var(--borde); border-bottom: 0;
   border-radius: 26px 26px 0 0; padding: 10px 18px calc(env(safe-area-inset-bottom) + 22px);
   animation: subir 0.28s cubic-bezier(0.2, 0.9, 0.3, 1);
 }
+.hoja-x { position: absolute; top: 12px; right: 12px; width: 36px; height: 36px; z-index: 1; }
+.con-x .det-top { padding-right: 40px; }
 .hoja-asa { width: 40px; height: 5px; border-radius: 9px; background: var(--borde); margin: 0 auto 16px; }
 .hoja-cab { display: flex; justify-content: space-between; gap: 14px; align-items: flex-start; }
 .hoja-cab h2 { font-size: 1.05rem; }
