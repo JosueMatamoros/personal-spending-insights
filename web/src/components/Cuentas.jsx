@@ -67,21 +67,6 @@ export default function Cuentas({ grupo, movimientos, prestamos, yo, mesNombre, 
     ? conciliar(pagos, prestamos).filter((p) => p.monto >= 1)
     : pagos.map((t) => ({ de: t.de.id, a: t.a.id, monto: t.monto, cuentas: [], prestamos: [] }));
 
-  // Categorías con reparto propio (ej. Servicios 50/25/25)
-  const conReparto = (grupo.categorias || []).filter((c) => c.reparto).map((c) => {
-    const movs = movimientos.filter((g) => g.categoriaId === c.id && !g.caja);
-    const t = movs.reduce((s, g) => s + g.monto, 0);
-    const suma = grupo.miembros.reduce((s, m) => s + (Number(c.reparto[m.id]) || 0), 0) || 1;
-    return {
-      ...c, total: t,
-      filas: grupo.miembros.map((m) => ({
-        id: m.id, pct: Math.round(((Number(c.reparto[m.id]) || 0) / suma) * 100),
-        toca: t * (Number(c.reparto[m.id]) || 0) / suma,
-        puso: movs.filter((g) => g.usuarioId === m.id).reduce((s, g) => s + g.monto, 0),
-      })),
-    };
-  });
-
   // "Por las cuentas Gadyr te tenía que pagar ₡7,325. En préstamos tú le debías ₡5,000 y Gadyr te debía ₡3,500."
   const debia = (de, para, monto) => (de === yo ? `tú le debías ${colones(monto)} a ${persona(para).nombre}` : `${nombre(de)} ${para === yo ? 'te debía' : `le debía a ${persona(para).nombre}`} ${colones(monto)}`);
   const explicar = (p) => {
@@ -163,24 +148,6 @@ export default function Cuentas({ grupo, movimientos, prestamos, yo, mesNombre, 
         {conPrestamos && finales.length > 0 && <p className="muted pequeno cuentas-nota">Cuando se paguen, marquen los préstamos como pagados en Préstamos.</p>}
       </section>
 
-      {conReparto.map((c) => (
-        <section key={c.id} className="tarjeta categorias">
-          <h2>{c.nombre} · {colones(c.total)}</h2>
-          <ul className="cuentas-lista">
-            {c.filas.map((f) => (
-              <li key={f.id} className="cuentas-fila">
-                <span className="avatar">{persona(f.id).nombre.slice(0, 1)}</span>
-                <span className="cuentas-txt">
-                  <strong>{nombre(f.id)} · {f.pct}%</strong>
-                  <span className="pequeno muted">Pagó {colones(f.puso)}</span>
-                </span>
-                <span className="num cuentas-saldo">{colones(f.toca)}</span>
-              </li>
-            ))}
-          </ul>
-          <p className="muted pequeno">A la derecha, lo que le toca a cada uno. Lo demás se reparte en partes iguales.</p>
-        </section>
-      ))}
     </Pantalla>
   );
 }
