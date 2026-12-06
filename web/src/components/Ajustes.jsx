@@ -32,15 +32,15 @@ export default function Ajustes({ sesion, ambitoNombre, grupo, onCerrarSesion, o
     if (activo) {
       desactivarFaceId();
       setActivo(false);
-      avisar('Face ID desactivado');
+      avisar(esAndroid() ? 'Huella desactivada' : 'Face ID desactivado');
       return;
     }
     try {
       await activarFaceId();
       setActivo(true);
-      avisar('Face ID activado');
+      avisar(esAndroid() ? 'Huella activada' : 'Face ID activado');
     } catch {
-      avisar('No se pudo activar Face ID', 'error');
+      avisar(esAndroid() ? 'No se pudo activar la huella' : 'No se pudo activar Face ID', 'error');
     }
   }
 
@@ -84,11 +84,13 @@ export default function Ajustes({ sesion, ambitoNombre, grupo, onCerrarSesion, o
           </button>
         </div>
 
-        {!esAndroid() && (
+        {(
         <div className="ajuste">
           <div>
-            <p className="ajuste-nombre">Desbloquear con Face ID</p>
-            <p className="muted pequeno">{disponible ? 'Pide Face ID cada vez que abres la app.' : 'Este dispositivo no tiene Face ID disponible para la app.'}</p>
+            <p className="ajuste-nombre">{esAndroid() ? 'Desbloquear con huella' : 'Desbloquear con Face ID'}</p>
+            <p className="muted pequeno">{disponible
+              ? (esAndroid() ? 'Pide tu huella (o el bloqueo del teléfono) cada vez que abres la app.' : 'Pide Face ID cada vez que abres la app.')
+              : (esAndroid() ? 'Este teléfono no tiene huella disponible para la app.' : 'Este dispositivo no tiene Face ID disponible para la app.')}</p>
           </div>
           <button role="switch" aria-checked={activo} className={'switch' + (activo ? ' on' : '')} disabled={!disponible && !activo} onClick={alternarFaceId}>
             <span />

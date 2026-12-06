@@ -523,3 +523,32 @@ input, select, textarea { font-size: max(16px, 1em); }
 .cuentas-pagos li { display: flex; align-items: center; gap: 8px; font-size: 0.92rem; }
 .cuentas-pagos .num { margin-left: auto; font-weight: 700; }
 .cuentas-nota { margin-top: 10px; }
+.cuentas-cab { width: 100%; display: flex; align-items: center; gap: 12px; text-align: left; color: var(--texto); }
+.cuentas-cab > span { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.cuentas-cab strong { font-size: 0.95rem; }
+.cuentas-cab ~ * { margin-top: 14px; }
+.transferencias { display: grid; gap: 10px; }
+.transferencia { display: grid; grid-template-columns: 64px 1fr 64px; align-items: center; gap: 8px; padding: 12px 10px; border-radius: 16px; background: var(--superficie-2); border: 1px solid var(--borde); }
+.tr-persona { display: grid; justify-items: center; gap: 4px; text-align: center; min-width: 0; }
+.tr-persona .pequeno { font-weight: 600; max-width: 64px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tr-persona .avatar { width: 38px; height: 38px; font-size: 0.95rem; }
+.avatar-debe { background: rgba(217, 178, 76, 0.18); color: #D9B24C; }
+.tr-flecha { display: grid; justify-items: center; gap: 4px; }
+.tr-monto { font-weight: 800; font-size: 1.05rem; }
+.tr-linea { position: relative; width: 100%; height: 2px; border-radius: 2px; background: linear-gradient(90deg, #D9B24C, var(--musgo)); }
+.tr-linea::after { content: ''; position: absolute; right: -1px; top: -4px; border: 5px solid transparent; border-left: 7px solid var(--musgo); border-right: 0; }
+.deudas-cuerpo { display: grid; gap: 12px; }
+.deuda-pareja { display: grid; gap: 4px; }
+.deuda-tit { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 0.92rem; }
+.deuda-frase { flex: 1; min-width: 0; }
+.deuda-tit .num { font-weight: 800; }
+.deudas-pagadas .deben-item { opacity: 0.6; }
+.deudas-pagadas .deben-item > span:first-child { text-decoration: line-through; }
+.campo-deuda { height: 50px; padding: 0 14px; border-radius: 14px; border: 1px solid var(--borde); background: var(--superficie-2); color: var(--texto); font: inherit; font-size: 16px; }
+.elegir-tit { font-size: 1.1rem; margin-bottom: 14px; }
+.elegir { display: grid; gap: 10px; }
+.elegir-op { display: flex; align-items: center; gap: 14px; padding: 16px; border-radius: 18px; background: var(--superficie-2); border: 1px solid var(--borde); text-align: left; color: var(--texto); }
+.elegir-op > span:last-child { display: flex; flex-direction: column; gap: 3px; }
+.elegir-op strong { font-size: 1rem; }
+.elegir-ico { flex: none; width: 48px; height: 48px; border-radius: 14px; display: grid; place-items: center; background: var(--musgo-suave); color: var(--musgo); }
+.elegir-ico.prestamo { background: rgba(217, 178, 76, 0.16); color: #D9B24C; }

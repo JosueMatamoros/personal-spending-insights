@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { ScanFace } from 'lucide-react';
-import { verificarFaceId } from '../lib/faceid.js';
+import { Fingerprint, ScanFace } from 'lucide-react';
+import { esAndroid, verificarFaceId } from '../lib/faceid.js';
 
 /** Pantalla de bloqueo: pide Face ID para abrir la app. */
 export default function Bloqueo({ onDesbloquear, onUsarContrasena }) {
@@ -29,8 +29,8 @@ export default function Bloqueo({ onDesbloquear, onUsarContrasena }) {
       <h1>Mis Gastos</h1>
       <p className="muted">Desbloquea para ver tus gastos.</p>
       <button className="btn-primario btn-faceid" onClick={desbloquear}>
-        <ScanFace size={22} strokeWidth={1.9} />
-        Desbloquear con Face ID
+        {esAndroid() ? <Fingerprint size={22} strokeWidth={1.9} /> : <ScanFace size={22} strokeWidth={1.9} />}
+        {esAndroid() ? 'Desbloquear con huella' : 'Desbloquear con Face ID'}
       </button>
       {error && <p className="error" role="alert">{error}</p>}
       <button className="btn-link demo" onClick={onUsarContrasena}>Entrar con contraseña</button>

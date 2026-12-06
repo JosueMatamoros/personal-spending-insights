@@ -16,9 +16,20 @@ export function cuandoVence(p) {
   return { texto: `Vence el ${etiquetaDia(p.vence).toLowerCase()}`, tono: 'tenue' };
 }
 
+/** Para la tarjeta: solo la fecha, sin "vence" ("Mañana", "Jueves 31 de diciembre", "Atrasado 2 días"). */
+export function fechaCorta(p) {
+  if (p.diasFalta === null) return { texto: 'Sin fecha de pago', tono: 'tenue' };
+  const d = p.diasFalta;
+  if (d < 0) return { texto: `Atrasado ${-d} día${d === -1 ? '' : 's'}`, tono: 'mal' };
+  if (d === 0) return { texto: 'Hoy', tono: 'mal' };
+  if (d === 1) return { texto: 'Mañana', tono: 'ojo' };
+  return { texto: etiquetaDia(p.vence), tono: d <= 3 ? 'ojo' : 'tenue' };
+}
+
 /** Pagos del mes del grupo: servicios (monto variable) y fijos (alquiler). */
 export default function Programados({ grupo, yo, onDatos, onCerrar }) {
-  const lista = grupo.programados || [];
+  // Solo lo que falta pagar: lo pagado ya está en los gastos del mes.
+  const lista = (grupo.programados || []).filter((p) => !p.pagado);
   const [abierto, setAbierto] = useState(() => lista.find((p) => !p.pagado && p.diasFalta !== null && p.diasFalta <= 3)?.id || null);
 
   useEffect(() => {
@@ -27,7 +38,7 @@ export default function Programados({ grupo, yo, onDatos, onCerrar }) {
     return () => window.removeEventListener('keydown', esc);
   }, [onCerrar]);
 
-  const pendientes = lista.filter((p) => !p.pagado).length;
+  const pendientes = lista.length;
   return (
     <div className="velo" onClick={onCerrar}>
       <section className="hoja hoja-alta" role="dialog" aria-label="Pagos del mes" onClick={(e) => e.stopPropagation()}>
@@ -38,6 +49,7 @@ export default function Programados({ grupo, yo, onDatos, onCerrar }) {
           </div>
           <button className="icono cerrar" onClick={onCerrar} aria-label="Cerrar"><X size={22} strokeWidth={2.2} /></button>
         </header>
+        {!pendientes && <p className="muted">Ya se pagó todo este mes. Lo pagado está en los gastos.</p>}
         <ul className="guias-lista">
           {lista.map((p) => (
             <Programado key={p.id} p={p} grupo={grupo} yo={yo} abierto={abierto === p.id}
@@ -56,6 +68,7 @@ function Programado({ p, grupo, yo, abierto, onAbrir, onDatos }) {
   const [editando, setEditando] = useState(false);
   const [dia, setDia] = useState(p.dia ? String(p.dia) : '');
   const [fecha, setFecha] = useState(p.unaVez ? p.vence : '');
+  const [montoFijo, setMontoFijo] = useState(p.monto ? escribirMonto(String(p.monto)) : '');
   const [numero, setNumero] = useState(p.numeroServicio || '');
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState('');
@@ -73,13 +86,16 @@ function Programado({ p, grupo, yo, abierto, onAbrir, onDatos }) {
     if (p.unaVez) {
       if (!fecha) return setError('Elige la fecha');
       setGuardando(true); setError('');
-      try { onDatos(await editarProgramado(grupo.id, p.id, { fecha })); setEditando(false); } catch (e) { setError(e.message); } finally { setGuardando(false); }
+      try { onDatos(await editarProgramado(grupo.id, p.id, { fecha, monto: leerMonto(montoFijo) || null })); setEditando(false); } catch (e) { setError(e.message); } finally { setGuardando(false); }
       return;
     }
     const d = dia ? Number(dia) : null;
     if (d !== null && !(d >= 1 && d <= 31)) return setError('El día va del 1 al 31');
     setGuardando(true); setError('');
-    try { onDatos(await editarProgramado(grupo.id, p.id, { dia: d, numeroServicio: numero.trim() || null })); setEditando(false); } catch (e) { setError(e.message); } finally { setGuardando(false); }
+    try {
+      onDatos(await editarProgramado(grupo.id, p.id, { dia: d, numeroServicio: numero.trim() || null, ...(p.tipo === 'fijo' ? { monto: leerMonto(montoFijo) || null } : {}) }));
+      setEditando(false);
+    } catch (e) { setError(e.message); } finally { setGuardando(false); }
   }
 
   function copiar() {
@@ -128,7 +144,7 @@ function Programado({ p, grupo, yo, abierto, onAbrir, onDatos }) {
               </button>
             </>
           )}
-          <button className="btn-link prog-editar" onClick={() => setEditando(true)}><Pencil size={13} /> {p.unaVez ? 'Cambiar fecha' : p.dia ? 'Cambiar fecha o número' : 'Poner la fecha de pago'}</button>
+          <button className="btn-link prog-editar" onClick={() => setEditando(true)}><Pencil size={13} /> {p.unaVez ? 'Cambiar fecha o monto' : !p.dia ? (p.tipo === 'fijo' && !p.monto ? 'Poner fecha y monto' : 'Poner la fecha de pago') : p.tipo === 'fijo' ? 'Cambiar fecha o monto' : 'Cambiar fecha o número'}</button>
           {error && <p className="error">{error}</p>}
         </div>
       )}
@@ -144,6 +160,12 @@ function Programado({ p, grupo, yo, abierto, onAbrir, onDatos }) {
             <label className="prog-campo">
               <span className="pequeno muted">Día del mes en que vence (31 = último día)</span>
               <input value={dia} onChange={(e) => setDia(e.target.value.replace(/\D/g, '').slice(0, 2))} inputMode="numeric" placeholder="Ej. 15" />
+            </label>
+          )}
+          {p.tipo === 'fijo' && (
+            <label className="prog-campo">
+              <span className="pequeno muted">Monto fijo</span>
+              <input value={montoFijo} onChange={(e) => setMontoFijo(escribirMonto(e.target.value))} inputMode="numeric" placeholder="₡0" />
             </label>
           )}
           {p.tipo === 'servicio' && (

@@ -10,16 +10,17 @@ import HojaCategoria from './components/HojaCategoria.jsx';
 import IngresosMes from './components/IngresosMes.jsx';
 import NuevoGasto from './components/NuevoGasto.jsx';
 import PagosGuias from './components/PagosGuias.jsx';
-import Programados, { cuandoVence } from './components/Programados.jsx';
+import Programados, { fechaCorta } from './components/Programados.jsx';
+import Deudas, { NuevaDeuda } from './components/Deudas.jsx';
 import Cuentas from './components/Cuentas.jsx';
-import { CalendarClock, Check, ChevronLeft, ChevronRight, CircleDashed, Compass, HandCoins, Landmark, MapPin, Plus, RefreshCw, ScanFace, Settings, Sprout, UserRound } from 'lucide-react';
+import { ArrowLeftRight, CalendarClock, Check, ChevronLeft, ShoppingBasket, ChevronRight, CircleDashed, Compass, HandCoins, Landmark, MapPin, Plus, RefreshCw, ScanFace, Settings, Sprout, UserRound } from 'lucide-react';
 import { POR_CLASIFICAR, ZONAS, cat, categorias, idDe, llevaZona, miParte, normalizarCategoria, setCategorias, ubicacionActual } from './lib/categorias.js';
 import { iconoPorNombre } from './lib/iconos.js';
 import {
-  SesionVencida, agregarCobro, borrarCobro, cambiarZona, marcarCobros, borrarCategoria, borrarSesion, cambiarCategoria, cerrarSesion, crearCategoria, crearGasto, crearGrupo,
+  SesionVencida, agregarCobro, anotarDeuda, borrarCobro, cambiarZona, marcarCobros, borrarCategoria, borrarSesion, cambiarCategoria, cerrarSesion, crearCategoria, crearGasto, crearGrupo,
   editarCategoria, editarGasto, editarGrupo, eliminarGasto, guardarCache, leerCache, leerSesion, moverGasto, obtenerDatos, restaurarGasto, sincronizar,
 } from './lib/api.js';
-import { K_PREGUNTADO, activarFaceId, faceIdActivo, faceIdDisponible } from './lib/faceid.js';
+import { K_PREGUNTADO, activarFaceId, esAndroid, faceIdActivo, faceIdDisponible } from './lib/faceid.js';
 import { claveMes, colones, nombreComercio, diaDelMes, etiquetaDia, hora, mesDeFecha, moverMes, nombreMes } from './lib/formato.js';
 
 const MES_INICIO = '2026-11';
@@ -193,7 +194,7 @@ export default function App() {
     aplicar(d);
     let preguntado = false;
     try { preguntado = Boolean(localStorage.getItem(K_PREGUNTADO)); } catch { /* nada */ }
-    if (!preguntado && !faceIdActivo() && await faceIdDisponible()) setPanel('faceid');
+    if (!preguntado && !esAndroid() && !faceIdActivo() && await faceIdDisponible()) setPanel('faceid');
   }
 
   async function responderFaceId(si) {
@@ -612,36 +613,30 @@ export default function App() {
         </button>
       )}
 
-      {grupo?.programados?.length > 0 && reporte.esMesActual && (() => {
-        // El próximo pago sin pagar (o "todo pagado"): discreto salvo que esté por vencer.
+      {grupo?.programados?.some((p) => !p.pagado) && reporte.esMesActual && (() => {
+        // El próximo pago pendiente: nombre arriba, fecha abajo. Discreto salvo que esté por vencer.
         const sinPagar = grupo.programados.filter((p) => !p.pagado)
           .sort((a, b) => (a.diasFalta ?? 999) - (b.diasFalta ?? 999));
         const prox = sinPagar[0];
-        const est = prox ? cuandoVence(prox) : null;
-        const urgente = est && (est.tono === 'mal' || est.tono === 'ojo');
+        const f = fechaCorta(prox);
+        const urgente = f.tono === 'mal' || f.tono === 'ojo';
         return (
           <button className={'pendientes tarjeta prox-pago' + (urgente ? '' : ' tranquilo')} onClick={() => setPanel('pagos')}>
-            <CalendarClock size={22} strokeWidth={2} color={urgente ? '#D9B24C' : 'var(--musgo)'} />
+            <CalendarClock size={22} strokeWidth={2} color={urgente ? '#D9B24C' : '#8FB573'} />
             <span>
-              {prox ? (
-                <>
-                  <strong>{prox.titulo} · <span className={'prog-' + est.tono}>{est.texto.toLowerCase()}</span></strong>
-                  <span className="muted pequeno">
-                    {[prox.numeroServicio && `Servicio ${prox.numeroServicio}`, prox.tipo === 'fijo' && prox.monto && colones(prox.monto), sinPagar.length > 1 && `${sinPagar.length - 1} más por pagar`].filter(Boolean).join(' · ') || 'Toca para ver los pagos del mes'}
-                  </span>
-                </>
-              ) : (
-                <>
-                  <strong>Pagos del mes al día</strong>
-                  <span className="muted pequeno">{grupo.programados.map((p) => p.nombre).join(', ')}</span>
-                </>
-              )}
+              <strong>{prox.titulo}{prox.tipo === 'fijo' && prox.monto ? <span className="muted"> · {colones(prox.monto)}</span> : null}</strong>
+              <span className="pequeno">
+                <span className={'prog-' + f.tono}>{f.texto}</span>
+                {prox.numeroServicio && <span className="muted"> · Servicio {prox.numeroServicio}</span>}
+                {sinPagar.length > 1 && <span className="muted"> · {sinPagar.length - 1} más</span>}
+              </span>
             </span>
             <ChevronRight size={18} color="var(--muted)" />
           </button>
         );
       })()}
 
+      {grupo?.liquidacion && <Deudas grupo={grupo} yo={yo} onDatos={aplicar} avisar={mostrarAviso} onNueva={() => setPanel('deuda')} />}
       {grupo?.liquidacion && <Cuentas grupo={grupo} movimientos={reporte.delMesTodos} yo={yo} mesNombre={nombreMes(mes, false).toLowerCase()} />}
 
       {reporte.pendientes.length > 0 && filtro !== POR_CLASIFICAR && (
@@ -818,7 +813,7 @@ export default function App() {
         </>
       )}
 
-      <button className="fab" onClick={() => setPanel('nuevo')} aria-label="Agregar gasto">
+      <button className="fab" onClick={() => setPanel(grupo?.liquidacion ? 'elegir' : 'nuevo')} aria-label="Agregar">
         <Plus size={26} strokeWidth={2.4} />
       </button>
 
@@ -841,6 +836,28 @@ export default function App() {
         />
       )}
       {panel === 'nuevo' && <NuevoGasto ambitoNombre={grupo ? `el grupo ${grupo.nombre}` : 'tus gastos personales'} pagadores={grupo ? pagadoresDe(grupo) : null} yo={yo} onGuardar={agregar} onCerrar={() => setPanel(null)} />}
+      {panel === 'elegir' && (
+        <div className="velo" onClick={() => setPanel(null)}>
+          <section className="hoja" role="dialog" aria-label="¿Qué quieres anotar?" onClick={(e) => e.stopPropagation()}>
+            <div className="hoja-asa" />
+            <h2 className="elegir-tit">¿Qué quieres anotar?</h2>
+            <div className="elegir">
+              <button className="elegir-op" onClick={() => setPanel('nuevo')}>
+                <span className="elegir-ico"><ShoppingBasket size={24} strokeWidth={2} /></span>
+                <span><strong>Gasto compartido</strong><span className="pequeno muted">Algo del depa que se reparte entre todos en las cuentas del mes</span></span>
+              </button>
+              <button className="elegir-op" onClick={() => setPanel('deuda')}>
+                <span className="elegir-ico prestamo"><ArrowLeftRight size={24} strokeWidth={2} /></span>
+                <span><strong>Préstamo</strong><span className="pequeno muted">Alguien le debe plata a alguien y lo paga cuando pueda</span></span>
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
+      {panel === 'deuda' && grupo?.liquidacion && (
+        <NuevaDeuda grupo={grupo} yo={yo} onCerrar={() => setPanel(null)}
+          onGuardar={async (d) => { aplicar(await anotarDeuda(grupo.id, d)); setPanel(null); mostrarAviso('Préstamo anotado'); }} />
+      )}
       {panel === 'pagos' && grupo?.programados?.length > 0 && (
         <Programados grupo={grupo} yo={yo} onDatos={(d) => { aplicar(d); mostrarAviso('Listo'); }} onCerrar={() => setPanel(null)} />
       )}

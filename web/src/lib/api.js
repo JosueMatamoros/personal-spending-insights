@@ -98,3 +98,6 @@ export const suscribirPush = (subscription) => llamar('POST', '/push/suscribir',
 export const desuscribirPush = (endpoint) => llamar('POST', '/push/desuscribir', { endpoint });
 export const pagarProgramado = (grupoId, id, datos) => llamar('POST', `/grupos/${grupoId}/programados/${id}/pagar`, datos);
 export const editarProgramado = (grupoId, id, datos) => llamar('PATCH', `/grupos/${grupoId}/programados/${id}`, datos);
+export const anotarDeuda = (grupoId, datos) => llamar('POST', `/grupos/${grupoId}/deudas`, datos);
+export const pagarDeuda = (id, pagado) => llamar('POST', `/deudas/${id}/pagar`, { pagado });
+export const borrarDeuda = (id) => llamar('DELETE', `/deudas/${id}`);

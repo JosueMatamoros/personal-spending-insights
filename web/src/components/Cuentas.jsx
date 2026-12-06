@@ -1,4 +1,5 @@
-import { ArrowRight, Scale } from 'lucide-react';
+import { useState } from 'react';
+import { ChevronDown, Scale } from 'lucide-react';
 import { colones } from '../lib/formato.js';
 
 /**
@@ -35,39 +36,64 @@ export function calcularCuentas(grupo, movimientos) {
 }
 
 export default function Cuentas({ grupo, movimientos, yo, mesNombre }) {
+  const [abierto, setAbierto] = useState(false);
   if (!movimientos.length) return null;
   const { personas, pagos } = calcularCuentas(grupo, movimientos);
   const nombre = (p) => (p.id === yo ? 'Tú' : p.nombre);
+  const resumen = pagos.length
+    ? pagos.length === 1 ? `${nombre(pagos[0].de)} le paga ${colones(pagos[0].monto)} a ${pagos[0].a.id === yo ? 'ti' : pagos[0].a.nombre}` : `${pagos.length} pagos para quedar parejos`
+    : 'Están parejos';
   return (
     <section className="tarjeta categorias cuentas">
-      <h2 className="tit-icono"><Scale size={18} strokeWidth={2} color="var(--musgo)" /> Cuentas de {mesNombre}</h2>
-      <ul className="cuentas-lista">
-        {personas.map((p) => (
-          <li key={p.id} className="cuentas-fila">
-            <span className="avatar">{p.nombre.slice(0, 1)}</span>
-            <span className="cuentas-txt">
-              <strong>{nombre(p)}</strong>
-              <span className="pequeno muted">Puso {colones(p.puso)} · le toca {colones(p.toca)}</span>
-            </span>
-            <span className={'num cuentas-saldo ' + (p.saldo > 0.5 ? 'baja' : p.saldo < -0.5 ? 'sube' : '')}>
-              {Math.abs(p.saldo) < 1 ? 'Parejo' : (p.saldo > 0 ? '+' : '−') + colones(Math.abs(p.saldo))}
-            </span>
-          </li>
-        ))}
-      </ul>
-      {pagos.length > 0 ? (
-        <ul className="cuentas-pagos">
-          {pagos.map((x) => (
-            <li key={x.de.id + x.a.id}>
-              <strong>{nombre(x.de)}</strong> <ArrowRight size={15} strokeWidth={2.2} /> <strong>{nombre(x.a)}</strong>
-              <span className="num">{colones(x.monto)}</span>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p className="muted pequeno">Están parejos: nadie le debe a nadie.</p>
+      <button className="cuentas-cab" onClick={() => setAbierto(!abierto)} aria-expanded={abierto}>
+        <Scale size={20} strokeWidth={2} color="#8FB573" />
+        <span>
+          <strong>Cuentas de {mesNombre}</strong>
+          <span className="pequeno muted">{resumen}</span>
+        </span>
+        <ChevronDown size={18} color="var(--muted)" className={abierto ? 'girado' : ''} />
+      </button>
+
+      {abierto && (
+        <>
+          {pagos.length > 0 && (
+            <ul className="transferencias">
+              {pagos.map((x) => (
+                <li key={x.de.id + x.a.id} className="transferencia">
+                  <span className="tr-persona">
+                    <span className="avatar avatar-debe">{x.de.nombre.slice(0, 1)}</span>
+                    <span className="pequeno">{nombre(x.de)}</span>
+                  </span>
+                  <span className="tr-flecha">
+                    <span className="tr-monto num">{colones(x.monto)}</span>
+                    <span className="tr-linea" />
+                    <span className="pequeno muted">le paga a</span>
+                  </span>
+                  <span className="tr-persona">
+                    <span className="avatar">{x.a.nombre.slice(0, 1)}</span>
+                    <span className="pequeno">{nombre(x.a)}</span>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+          <ul className="cuentas-lista">
+            {personas.map((p) => (
+              <li key={p.id} className="cuentas-fila">
+                <span className="avatar">{p.nombre.slice(0, 1)}</span>
+                <span className="cuentas-txt">
+                  <strong>{nombre(p)}</strong>
+                  <span className="pequeno muted">Puso {colones(p.puso)} · le toca {colones(p.toca)}</span>
+                </span>
+                <span className={'num cuentas-saldo ' + (p.saldo > 0.5 ? 'baja' : p.saldo < -0.5 ? 'sube' : '')}>
+                  {Math.abs(p.saldo) < 1 ? 'Parejo' : (p.saldo > 0 ? '+' : '−') + colones(Math.abs(p.saldo))}
+                </span>
+              </li>
+            ))}
+          </ul>
+          <p className="muted pequeno cuentas-nota">Servicios se reparten según el porcentaje de cada uno; lo demás, en partes iguales. Las deudas van aparte.</p>
+        </>
       )}
-      <p className="muted pequeno cuentas-nota">Servicios se reparten según el porcentaje de cada uno; lo demás, en partes iguales.</p>
     </section>
   );
 }
