@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
-import { ArrowLeftRight, CalendarDays, Check, CreditCard, HandCoins, Landmark, MapPin, Minus, Pencil, Plus, Trash2, X } from 'lucide-react';
+import { ArrowLeftRight, CalendarDays, Check, CreditCard, HandCoins, Landmark, Minus, Pencil, Plus, Trash2, X } from 'lucide-react';
 import Badge from './Badge.jsx';
 import { iconoPorNombre } from '../lib/iconos.js';
-import { ZONAS, categorias, llevaZona, miParte } from '../lib/categorias.js';
+import { categorias, miParte } from '../lib/categorias.js';
 import { colones, escribirMonto, etiquetaDia, hora, leerMonto, nombreComercio } from '../lib/formato.js';
 import { BotonMoneda } from './NuevoGasto.jsx';
 
@@ -10,7 +10,7 @@ import { BotonMoneda } from './NuevoGasto.jsx';
  * Panel inferior de un gasto: cambiar categoría, mandarlo a un grupo (o
  * devolverlo a personal) y eliminarlo.
  */
-export default function HojaCategoria({ gasto, yo, grupos = [], enGrupo, miembros = [], puedePersonal = true, personasDeben = [], onElegir, onMover, onEditar, onEliminar, onZona, onCobro, onCerrar }) {
+export default function HojaCategoria({ gasto, yo, grupos = [], enGrupo, miembros = [], puedePersonal = true, personasDeben = [], onElegir, onMover, onEditar, onEliminar, onCobro, onCerrar }) {
   const mio = gasto.usuarioId === yo;
   const [confirmar, setConfirmar] = useState(false);
   const editable = gasto.origen === 'manual' && Boolean(onEditar);
@@ -94,24 +94,6 @@ export default function HojaCategoria({ gasto, yo, grupos = [], enGrupo, miembro
 
         {gasto.moneda === 'USD' && (
           <p className="nota">Compra en dólares (${gasto.montoOriginal}), convertida a colones.</p>
-        )}
-        {!enGrupo && !editando && onZona && llevaZona(gasto.categoria) && (
-          <>
-            <p className="hoja-tit tit-icono"><MapPin size={13} strokeWidth={2.2} /> ¿Dónde fue?</p>
-            <div className="zonas-chips">
-              {ZONAS.map((z) => (
-                <button
-                  key={z.id}
-                  className={'chip chip-zona' + (gasto.zona === z.id ? ' activo' : '')}
-                  style={{ '--c': z.color }}
-                  onClick={() => onZona(gasto, gasto.zona === z.id ? null : z.id)}
-                >
-                  <span className="chip-txt">{z.nombre}</span>
-                </button>
-              ))}
-            </div>
-            <p className="muted pequeno">Viaje y Ninguna no cuentan en la comparación por zona.</p>
-          </>
         )}
 
         {!enGrupo && !editando && onCobro && (

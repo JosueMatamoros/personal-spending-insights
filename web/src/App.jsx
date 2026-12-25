@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import Acceso from './components/Acceso.jsx';
 import Ajustes from './components/Ajustes.jsx';
 import Bloqueo from './components/Bloqueo.jsx';
@@ -14,12 +14,12 @@ import PagosGuias from './components/PagosGuias.jsx';
 import Programados, { fechaCorta } from './components/Programados.jsx';
 import Prestamos, { NuevaDeuda, prestamosPendientes } from './components/Deudas.jsx';
 import Cuentas, { calcularCuentas } from './components/Cuentas.jsx';
-import { ArrowLeftRight, CalendarClock, Check, ChevronLeft, ShoppingBasket, ChevronRight, CircleDashed, Compass, HandCoins, Landmark, MapPin, Plus, RefreshCw, Scale, ScanFace, Settings, Sprout, Star, UserRound } from 'lucide-react';
-import { POR_CLASIFICAR, ZONAS, cat, categorias, idDe, llevaZona, miParte, normalizarCategoria, setCategorias, ubicacionActual } from './lib/categorias.js';
+import { ArrowLeftRight, CalendarClock, Check, ChevronLeft, ShoppingBasket, ChevronRight, CircleDashed, Compass, HandCoins, Landmark, Plus, RefreshCw, Scale, ScanFace, Settings, Sprout, Star, UserRound } from 'lucide-react';
+import { POR_CLASIFICAR, cat, categorias, idDe, miParte, normalizarCategoria, setCategorias } from './lib/categorias.js';
 import { iconoPorNombre } from './lib/iconos.js';
 import { agregarDeudaLocal, conCobros, conDeuda, partesDeGrupos, prestamosMios } from './lib/grupos.js';
 import {
-  SesionVencida, agregarCobro, anotarDeuda, pagarDeuda, borrarCobro, cambiarZona, marcarCobros, borrarCategoria, borrarSesion, cambiarCategoria, cerrarSesion, crearCategoria, crearGasto, crearGrupo,
+  SesionVencida, agregarCobro, anotarDeuda, pagarDeuda, borrarCobro, marcarCobros, borrarCategoria, borrarSesion, cambiarCategoria, cerrarSesion, crearCategoria, crearGasto, crearGrupo,
   editarCategoria, editarGasto, editarGrupo, eliminarGasto, guardarCache, leerCache, leerSesion, moverGasto, suscribirCarga, obtenerDatos, restaurarGasto, sincronizar,
 } from './lib/api.js';
 import { K_PREGUNTADO, activarFaceId, esAndroid, faceIdActivo, faceIdDisponible } from './lib/faceid.js';
@@ -52,15 +52,9 @@ export default function App() {
   });
   const [filtro, setFiltro] = useState(null);
   const [persona, setPersona] = useState(null); // en grupos: ver solo los gastos de una persona
-  const [zona, setZona] = useState(null); // personal: ver solo los gastos de una zona ('sin' = sin zona)
-  const [zonaCat, setZonaCat] = useState(null); // categoría elegida dentro de la tarjeta de zonas
   const [abiertoDeben, setAbiertoDeben] = useState(null);
   const [editando, setEditando] = useState(null);
-  const ubicacionRef = useRef(null); // ubicación del teléfono, pedida al abrir "Agregar gasto"
   const [panel, setPanel] = useState(null); // ajustes | categorias | nuevo | grupo-nuevo | grupo-editar | faceid | guias | pagos
-  useEffect(() => {
-    ubicacionRef.current = panel === 'nuevo' ? ubicacionActual(8000) : null;
-  }, [panel]);
   const [cargando, setCargando] = useState(false);
   const [accionesEnCurso, setAccionesEnCurso] = useState(0);
   useEffect(() => suscribirCarga(setAccionesEnCurso), []);
@@ -89,7 +83,6 @@ export default function App() {
     setAmbitoEstado(a);
     setFiltro(null);
     setPersona(null);
-    setZona(null);
     try { localStorage.setItem(K_AMBITO, a); } catch { /* nada */ }
   }
 
@@ -302,13 +295,6 @@ export default function App() {
     mostrarAviso('Gasto actualizado');
   }
 
-  async function ponerZona(g, z) {
-    const deshacer = parchar(g.id, { zona: z });
-    const d = await hacer(() => cambiarZona(g.id, z), { error: 'No se pudo guardar la zona' });
-    if (!d) deshacer();
-    else mostrarAviso(z ? `Zona: ${ZONAS.find((x) => x.id === z)?.nombre}` : 'Sin zona');
-  }
-
   async function cobro(accion, x) {
     const g = gastos.find((m) => m.id === editando);
     const fn = accion === 'agregar' ? () => agregarCobro(g.id, x.cobros)
@@ -369,13 +355,7 @@ export default function App() {
   }
 
   async function agregar(datosGasto) {
-    // Gasto personal de hoy: la zona sale de dónde está el teléfono (no de lo que diga el nombre).
-    // La ubicación se pide al abrir "Agregar gasto"; al guardar se espera como mucho 1.5 s.
-    const reciente = !grupo && Math.abs(Date.now() - new Date(datosGasto.fecha || Date.now())) < 6 * 3600 * 1000;
-    const donde = reciente && ubicacionRef.current
-      ? await Promise.race([ubicacionRef.current, new Promise((ok) => setTimeout(() => ok({}), 1500))])
-      : {};
-    await hacer(() => crearGasto({ ...datosGasto, ...donde, grupoId: grupo?.id || null }), { lanzar: true });
+    await hacer(() => crearGasto({ ...datosGasto, grupoId: grupo?.id || null }), { lanzar: true });
     setPanel(null);
     const m = claveMes(new Date(datosGasto.fecha));
     setMes(m < MES_INICIO ? MES_INICIO : m);
@@ -444,15 +424,8 @@ export default function App() {
         .filter((m) => m.id !== CAJA || m.total > 0).sort((a, b) => b.total - a.total)
       : [];
 
-    // Por zona (solo personal): supermercado, comida y salidas
-    const conZona = grupo ? [] : delMes.filter((g) => !g.deGrupo && llevaZona(g.categoria) && (!zonaCat || g.categoria === zonaCat));
-    const catsZona = grupo ? [] : categorias().filter((c) => llevaZona(c.nombre) && delMes.some((g) => !g.deGrupo && g.categoria === c.nombre));
-    const porZona = ZONAS.map((z) => ({ ...z, total: suma(conZona.filter((g) => g.zona === z.id)), cantidad: conZona.filter((g) => g.zona === z.id).length }));
-    const sinZona = conZona.filter((g) => !g.zona);
-    const zonaOk = (g) => !zona || (!g.deGrupo && (llevaZona(g.categoria) && (!zonaCat || g.categoria === zonaCat) && (zona === 'sin' ? !g.zona : g.zona === zona)));
-
     const movimientos = delMes
-      .filter((g) => (!filtro || g.categoria === filtro) && zonaOk(g))
+      .filter((g) => !filtro || g.categoria === filtro)
       .sort((a, b) => b.fecha.localeCompare(a.fecha));
     const dias = [];
     movimientos.forEach((g) => {
@@ -465,9 +438,8 @@ export default function App() {
     const proximosVisibles = proximos.filter((g) => !filtro || g.categoria === filtro);
     return {
       total, totalPrev, hayPrev, esMesActual, prev, porCat, porPersona, totalGrupo, delMesTodos, personaSel, dias, pendientes, proximos: proximosVisibles, cantidad: delMes.length,
-      porZona, sinZona, catsZona, hayZona: conZona.length > 0 || Boolean(zonaCat),
     };
-  }, [gastos, mes, filtro, grupo, persona, zona, zonaCat]);
+  }, [gastos, mes, filtro, grupo, persona]);
 
   // Te deben (personal, de todos los meses): pendientes agrupados por persona
   const prestamos = useMemo(() => (grupo || soloGrupos ? { meDeben: [], debo: [] } : prestamosMios(datos, yo)), [datos, yo, grupo, soloGrupos]);
@@ -741,65 +713,13 @@ export default function App() {
             </section>
           )}
 
-          {!grupo && reporte.hayZona && (() => {
-            const cuentan = reporte.porZona.filter((z) => !z.noCuenta);
-            const tot = cuentan.reduce((s, z) => s + z.total, 0);
-            const fuera = reporte.porZona.filter((z) => z.noCuenta && z.total > 0);
-            const verZona = (id) => { setZona(zona === id ? null : id); setFiltro(null); setTimeout(() => document.querySelector('.movs')?.scrollIntoView({ behavior: 'smooth' }), 50); };
-            return (
-              <section className="tarjeta categorias">
-                <h2 className="tit-icono"><MapPin size={17} strokeWidth={2} color="var(--musgo)" /> ¿Dónde gasto más?</h2>
-                <div className="zona-filtros">
-                  <button className={'chip-mini' + (!zonaCat ? ' activo' : '')} onClick={() => setZonaCat(null)}>Todo</button>
-                  {reporte.catsZona.map((c) => (
-                    <button key={c.nombre} className={'chip-mini' + (zonaCat === c.nombre ? ' activo' : '')} onClick={() => setZonaCat(zonaCat === c.nombre ? null : c.nombre)}>
-                      {c.nombre === 'Comida y restaurantes' ? 'Comida' : c.nombre}
-                    </button>
-                  ))}
-                </div>
-                {cuentan.map((z) => {
-                  const pct = tot ? Math.round((z.total / tot) * 100) : 0;
-                  return (
-                    <button key={z.id} className={'zona-fila' + (zona === z.id ? ' activo' : '') + (zona && zona !== z.id ? ' apagado' : '')} style={{ '--c': z.color }} onClick={() => verZona(z.id)}>
-                      <span className="zona-punto" />
-                      <span className="fila-txt">
-                        <span className="fila-nombre">{z.nombre}</span>
-                        <span className="barra-pct"><span style={{ width: pct + '%' }} /></span>
-                      </span>
-                      <span className="fila-der">
-                        <span className="num">{colones(z.total)}</span>
-                        <span className="pequeno muted">{pct}% · {z.cantidad} gasto{z.cantidad === 1 ? '' : 's'}</span>
-                      </span>
-                    </button>
-                  );
-                })}
-                {fuera.length > 0 && (
-                  <p className="muted pequeno zona-extra">
-                    No cuentan: {fuera.map((z, i) => <span key={z.id}>{i ? ' · ' : ''}<button className="btn-link" onClick={() => verZona(z.id)}>{z.nombre} {colones(z.total)}</button></span>)}
-                  </p>
-                )}
-                {reporte.sinZona.length > 0 && (
-                  <button className="pendientes zona-extra" onClick={() => verZona('sin')}>
-                    <MapPin size={20} strokeWidth={2} color="#D9B24C" />
-                    <span>
-                      <strong>{reporte.sinZona.length} gasto{reporte.sinZona.length === 1 ? '' : 's'} sin zona</strong>
-                      <span className="muted pequeno">{colones(reporte.sinZona.reduce((s, g) => s + g.parte, 0))} · tócalos para decir dónde fue</span>
-                    </span>
-                    <ChevronRight size={18} color="var(--muted)" />
-                  </button>
-                )}
-              </section>
-            );
-          })()}
-
           <section className="movs">
             <div className="movs-cab">
               <h2 className="tit-icono">
                 {filtro ? <><Badge categoria={filtro} size={15} className="mini-badge" />{filtro}</> : 'Movimientos'}
                 {nombrePersona && <span className="chip-persona">{nombrePersona}</span>}
               </h2>
-              {zona && !filtro && <span className="chip-persona">{zona === 'sin' ? 'Sin zona' : ZONAS.find((z) => z.id === zona)?.nombre}</span>}
-              {(filtro || zona) && <button className="btn-link" onClick={() => { setFiltro(null); setZona(null); }}>Ver todos</button>}
+              {filtro && <button className="btn-link" onClick={() => setFiltro(null)}>Ver todos</button>}
             </div>
             {reporte.proximos.length > 0 && (
               <div className="dia">
@@ -849,7 +769,6 @@ export default function App() {
                             {grupo ? (g.usuarioId === yo && !g.caja ? 'Tú' : g.quien) + ' · ' : ''}
                             {g.banco ? `${g.banco}${g.tipo === 'SINPE' ? ' · SINPE' : ''} · ` : ''}
                             {hora(g.fecha)}
-                            {!grupo && g.zona && llevaZona(g.categoria) ? ` · ${ZONAS.find((z) => z.id === g.zona)?.nombre}` : ''}
                             {g.categoria === POR_CLASIFICAR ? ' · toca para clasificar' : ''}
                             {g.cobros?.length > 0 && <span className="mov-deben"> · de {colones(g.monto)}</span>}
                           </span>
@@ -882,7 +801,6 @@ export default function App() {
           onEditar={editarDetalle}
           miembros={grupo ? pagadoresDe(grupo) : []}
           onEliminar={eliminar}
-          onZona={ponerZona}
           onCobro={cobro}
           personasDeben={personasDeben}
           onCerrar={() => setEditando(null)}
