@@ -14,6 +14,8 @@ export default function HojaCategoria({ gasto, yo, grupos = [], enGrupo, miembro
   const mio = gasto.usuarioId === yo;
   const [confirmar, setConfirmar] = useState(false);
   const editable = gasto.origen === 'manual' && Boolean(onEditar);
+  // Los del banco: solo se corrige el monto (la descripción la manda el banco).
+  const montoEditable = Boolean(onEditar);
   const [editando, setEditando] = useState(false);
   const [cambiando, setCambiando] = useState(false);
   // "Guía Dykember · Horseback Riding 12:00" → título + subtítulo
@@ -43,7 +45,7 @@ export default function HojaCategoria({ gasto, yo, grupos = [], enGrupo, miembro
           <X size={20} strokeWidth={2.2} />
         </button>
         {editando ? (
-          <EditarGasto gasto={gasto} onGuardar={async (c) => { await onEditar(gasto, c); setEditando(false); }} onCancelar={() => setEditando(false)} />
+          <EditarGasto gasto={gasto} soloMonto={!editable} onGuardar={async (c) => { await onEditar(gasto, c); setEditando(false); }} onCancelar={() => setEditando(false)} />
         ) : (
           <header className="det">
             <div className="det-top">
@@ -52,8 +54,8 @@ export default function HojaCategoria({ gasto, yo, grupos = [], enGrupo, miembro
                 <h2>{titulo}</h2>
                 {subtitulo && <p className="muted">{subtitulo}</p>}
               </div>
-              {editable && (
-                <button className="icono lapiz" onClick={() => setEditando(true)} aria-label="Editar descripción y monto" title="Editar">
+              {montoEditable && (
+                <button className="icono lapiz" onClick={() => setEditando(true)} aria-label={editable ? 'Editar descripción y monto' : 'Corregir monto'} title={editable ? 'Editar' : 'Corregir monto'}>
                   <Pencil size={18} strokeWidth={2.1} />
                 </button>
               )}
@@ -158,7 +160,7 @@ export default function HojaCategoria({ gasto, yo, grupos = [], enGrupo, miembro
 }
 
 /** Editar la descripción y el monto de un gasto agregado a mano (o un pago de guía). */
-function EditarGasto({ gasto, onGuardar, onCancelar }) {
+function EditarGasto({ gasto, soloMonto = false, onGuardar, onCancelar }) {
   const [comercio, setComercio] = useState(gasto.comercio);
   const [moneda, setMoneda] = useState(gasto.moneda === 'USD' ? 'USD' : 'CRC');
   const [monto, setMonto] = useState(() => (gasto.moneda === 'USD'
@@ -171,11 +173,11 @@ function EditarGasto({ gasto, onGuardar, onCancelar }) {
     e.preventDefault();
     const n = leerMonto(monto);
     if (!n) return setError('Escribe el monto');
-    if (!comercio.trim()) return setError('Escribe una descripción');
+    if (!soloMonto && !comercio.trim()) return setError('Escribe una descripción');
     setGuardando(true);
     setError('');
     try {
-      await onGuardar({ comercio: comercio.trim(), monto: n, moneda });
+      await onGuardar(soloMonto ? { monto: n, moneda } : { comercio: comercio.trim(), monto: n, moneda });
     } catch (err) {
       setError(err.message);
       setGuardando(false);
@@ -184,14 +186,15 @@ function EditarGasto({ gasto, onGuardar, onCancelar }) {
 
   return (
     <form className="editar-gasto" onSubmit={guardar}>
-      <p className="hoja-tit" style={{ marginTop: 0 }}>Editar gasto</p>
+      <p className="hoja-tit" style={{ marginTop: 0 }}>{soloMonto ? 'Corregir monto' : 'Editar gasto'}</p>
+      {soloMonto && <p className="muted pequeno" style={{ marginTop: -4 }}>{nombreComercio(gasto.comercio)} · viene del banco; solo cambia el monto.</p>}
       <div className="monto-campo">
         <BotonMoneda moneda={moneda} onCambiar={(m) => { setMoneda(m); setMonto(escribirMonto(monto, m)); }} />
         <input value={monto} onChange={(e) => setMonto(escribirMonto(e.target.value, moneda))} inputMode={moneda === 'USD' ? 'decimal' : 'numeric'} aria-label="Monto" />
       </div>
-      <div className="campos campos-uno">
+      {!soloMonto && <div className="campos campos-uno">
         <input value={comercio} onChange={(e) => setComercio(e.target.value)} placeholder="Descripción" aria-label="Descripción" maxLength={120} />
-      </div>
+      </div>}
       {error && <p className="error">{error}</p>}
       <div className="confirmar-btns">
         <button type="button" className="btn-sec" onClick={onCancelar}>Cancelar</button>
