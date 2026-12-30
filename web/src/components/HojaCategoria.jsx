@@ -14,7 +14,8 @@ export default function HojaCategoria({ gasto, yo, grupos = [], enGrupo, miembro
   const mio = gasto.usuarioId === yo;
   const [confirmar, setConfirmar] = useState(false);
   const editable = gasto.origen === 'manual' && Boolean(onEditar);
-  // Los del banco: solo se corrige el monto (la descripción la manda el banco).
+  // Todos se pueden editar (nombre y monto); en los del banco, quién pagó sigue
+  // limitado al dueño de la tarjeta o la caja chica.
   const montoEditable = Boolean(onEditar);
   const [editando, setEditando] = useState(false);
   const [cambiando, setCambiando] = useState(false);
@@ -45,7 +46,7 @@ export default function HojaCategoria({ gasto, yo, grupos = [], enGrupo, miembro
           <X size={20} strokeWidth={2.2} />
         </button>
         {editando ? (
-          <EditarGasto gasto={gasto} soloMonto={!editable} onGuardar={async (c) => { await onEditar(gasto, c); setEditando(false); }} onCancelar={() => setEditando(false)} />
+          <EditarGasto gasto={gasto} onGuardar={async (c) => { await onEditar(gasto, c); setEditando(false); }} onCancelar={() => setEditando(false)} />
         ) : (
           <header className="det">
             <div className="det-top">
@@ -55,7 +56,7 @@ export default function HojaCategoria({ gasto, yo, grupos = [], enGrupo, miembro
                 {subtitulo && <p className="muted">{subtitulo}</p>}
               </div>
               {montoEditable && (
-                <button className="icono lapiz" onClick={() => setEditando(true)} aria-label={editable ? 'Editar descripción y monto' : 'Corregir monto'} title={editable ? 'Editar' : 'Corregir monto'}>
+                <button className="icono lapiz" onClick={() => setEditando(true)} aria-label="Editar nombre y monto" title="Editar">
                   <Pencil size={18} strokeWidth={2.1} />
                 </button>
               )}
@@ -177,7 +178,7 @@ function EditarGasto({ gasto, soloMonto = false, onGuardar, onCancelar }) {
     setGuardando(true);
     setError('');
     try {
-      await onGuardar(soloMonto ? { monto: n, moneda } : { comercio: comercio.trim(), monto: n, moneda });
+      await onGuardar(soloMonto ? { monto: n, moneda } : { ...(comercio.trim() !== gasto.comercio ? { comercio: comercio.trim() } : {}), monto: n, moneda });
     } catch (err) {
       setError(err.message);
       setGuardando(false);
